@@ -38,8 +38,9 @@ The project aims to implement Go on three different size (9x9, 13x13, 19x19) boa
 
 ## Technology
 
-- **Language:** C++
-- **Graphics library:** SFML
+- **Language:** C++17
+- **Graphics library:** SFML 2.x (`sfml@2`)
+- **Compiler:** Clang (`clang++`) / GCC (`g++`)
 - **Version control:** Git and GitHub
 
 ## Project Structure
@@ -59,25 +60,23 @@ The project aims to implement Go on three different size (9x9, 13x13, 19x19) boa
 
 The project is in its initial development stage. Features listed above are planned and are not yet confirmed as implemented.
 
-### Initial Milestone
+### Initial Milestone (Week 1 Prototype)
 
 - Display a 19×19 board.
 - Allow two players to place stones in alternating turns.
 - Prevent placement on occupied intersections.
-- Display the current player's turn.
 
 ## Build and Run
 
-Build and run instructions will be added once the graphics library,
-its version, and the build tools have been agreed upon.
+### Prerequisites
+- A C++17 compliant compiler (`clang++` or `g++`).
+- SFML 2.x library:
+  - **macOS:** Install via Homebrew: `brew install sfml@2`
+  - **Windows:** Download SFML 2.6.x (MinGW) and extract to `C:\SFML`
 
-## Project Documentation
+### How to Run
 
-The final submission will include:
-
-- Project report.
-- Work division document.
-- Test cases, test data, and results.
-- AI usage declaration.
-- Feature demonstration video.
-- Design and algorithm presentation video.
+**Option 1: Using Shell Script (macOS / Linux)**
+```bash
+chmod +x run.sh
+./run.sh

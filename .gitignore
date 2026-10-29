@@ -1,0 +1,10 @@
+GoGame
+GoGame.exe
+src/main
+main
+main.exe
+*.o
+*.out
+*.dSYM/
+.DS_Store
+Thumbs.db
