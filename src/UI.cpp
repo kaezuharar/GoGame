@@ -2,7 +2,6 @@
 #include <cmath>
 #include <vector>
 #include <string>
-using namespace std;
 
 UI::UI(int windowWidth, int windowHeight)
     : width(windowWidth),
@@ -11,11 +10,12 @@ UI::UI(int windowWidth, int windowHeight)
       cellSize(36.0f),
       hoverRow(-1),
       hoverCol(-1),
-      window(sf::VideoMode(windowWidth, windowHeight), "CS160 - Go Game (Week 1 Prototype)", sf::Style::Titlebar | sf::Style::Close),
+      window(sf::VideoMode(windowWidth, windowHeight), "Go Game", sf::Style::Titlebar | sf::Style::Close),
       fontLoaded(false)
 {
     window.setFramerateLimit(60);
-    const vector<string> fontPaths = {
+
+    const std::vector<std::string> fontPaths = {
         "assets/arial.ttf",
         "C:/Windows/Fonts/arial.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -100,8 +100,8 @@ bool UI::pixelToBoardIndex(int mouseX, int mouseY, int boardSize, int &outRow, i
     float relX = static_cast<float>(mouseX) - margin;
     float relY = static_cast<float>(mouseY) - margin;
 
-    int col = static_cast<int>(round(relX / cellSize));
-    int row = static_cast<int>(round(relY / cellSize));
+    int col = static_cast<int>(std::round(relX / cellSize));
+    int row = static_cast<int>(std::round(relY / cellSize));
 
     if (row < 0 || row >= boardSize || col < 0 || col >= boardSize)
     {
@@ -111,7 +111,7 @@ bool UI::pixelToBoardIndex(int mouseX, int mouseY, int boardSize, int &outRow, i
     sf::Vector2f intersectionPos = boardIndexToPixel(row, col);
     float dx = static_cast<float>(mouseX) - intersectionPos.x;
     float dy = static_cast<float>(mouseY) - intersectionPos.y;
-    float distance = sqrt(dx * dx + dy * dy);
+    float distance = std::sqrt(dx * dx + dy * dy);
 
     if (distance <= cellSize * 0.42f)
     {
@@ -135,8 +135,8 @@ void UI::render(const Game &game)
     drawBoardGrid(boardSize);
     drawStarPoints(boardSize);
     drawStones(game.getBoard());
-    drawHoverPreview(game);
-    drawTurnIndicatorPanel(game);
+    // drawHoverPreview(game);
+    // drawTurnIndicatorPanel(game);
 
     window.display();
 }
@@ -144,12 +144,14 @@ void UI::render(const Game &game)
 void UI::drawBoardGrid(int boardSize)
 {
     float gridSpan = cellSize * static_cast<float>(boardSize - 1);
+
     sf::RectangleShape boardRect(sf::Vector2f(gridSpan + 60.0f, gridSpan + 60.0f));
     boardRect.setPosition(margin - 30.0f, margin - 30.0f);
     boardRect.setFillColor(sf::Color(220, 179, 92));
     boardRect.setOutlineThickness(3.0f);
     boardRect.setOutlineColor(sf::Color(90, 60, 25));
     window.draw(boardRect);
+
     for (int i = 0; i < boardSize; ++i)
     {
         sf::RectangleShape hLine(sf::Vector2f(gridSpan, 1.5f));
@@ -166,7 +168,7 @@ void UI::drawBoardGrid(int boardSize)
 
 void UI::drawStarPoints(int boardSize)
 {
-    vector<int> starIndices;
+    std::vector<int> starIndices;
     if (boardSize == 19)
     {
         starIndices = {3, 9, 15};
@@ -264,6 +266,7 @@ void UI::drawTurnIndicatorPanel(const Game &game)
     panel.setOutlineThickness(2.0f);
     panel.setOutlineColor(sf::Color(100, 110, 125));
     window.draw(panel);
+
     float indicatorRadius = 26.0f;
     sf::CircleShape turnStone(indicatorRadius);
     turnStone.setOrigin(indicatorRadius, indicatorRadius);
@@ -295,7 +298,7 @@ void UI::drawTurnIndicatorPanel(const Game &game)
         turnText.setPosition(panelX + 20.0f, panelY + 145.0f);
         window.draw(turnText);
 
-        sf::Text movesText("Moves played: " + to_string(game.getMoveCount()), font, 15);
+        sf::Text movesText("Moves played: " + std::to_string(game.getMoveCount()), font, 15);
         movesText.setFillColor(sf::Color(200, 205, 215));
         movesText.setPosition(panelX + 20.0f, panelY + 190.0f);
         window.draw(movesText);
