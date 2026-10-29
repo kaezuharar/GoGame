@@ -2,6 +2,7 @@
 #define BOARD_H
 
 #include <vector>
+using namespace std;
 
 enum class StoneColor
 {
@@ -16,7 +17,6 @@ public:
     static const int DEFAULT_SIZE = 19;
 
     explicit Board(int boardSize = DEFAULT_SIZE);
-
     void initBoard();
     int getSize() const;
     bool isValidPosition(int row, int col) const;
@@ -27,7 +27,7 @@ public:
 
 private:
     int size;
-    std::vector<std::vector<StoneColor>> grid;
+    vector<vector<StoneColor>> grid;
 };
 
 #endif

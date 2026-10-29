@@ -3,6 +3,7 @@
 
 #include "Board.h"
 #include <string>
+using namespace std;
 
 enum class GameMode
 {
@@ -14,12 +15,11 @@ class Game
 {
 public:
     explicit Game(int boardSize = Board::DEFAULT_SIZE, GameMode gameMode = GameMode::TWO_PLAYER);
-
     void resetGame();
     bool makeMove(int row, int col);
     void switchTurn();
     StoneColor getCurrentTurn() const;
-    std::string getCurrentTurnString() const;
+    string getCurrentTurnString() const;
     const Board &getBoard() const;
     Board &getBoard();
     int getMoveCount() const;

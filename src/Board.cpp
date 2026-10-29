@@ -1,5 +1,6 @@
 #include "Board.h"
 #include <iostream>
+using namespace std;
 
 Board::Board(int boardSize) : size(boardSize)
 {
@@ -12,7 +13,7 @@ Board::Board(int boardSize) : size(boardSize)
 
 void Board::initBoard()
 {
-    grid.assign(size, std::vector<StoneColor>(size, StoneColor::EMPTY));
+    grid.assign(size, vector<StoneColor>(size, StoneColor::EMPTY));
 }
 
 int Board::getSize() const
@@ -55,16 +56,16 @@ bool Board::placeStone(int row, int col, StoneColor color)
 
 void Board::printBoardConsole() const
 {
-    std::cout << "   ";
+    cout << "   ";
     for (int c = 0; c < size; ++c)
     {
-        std::cout << (c < 10 ? " " : "") << c << " ";
+        cout << (c < 10 ? " " : "") << c << " ";
     }
-    std::cout << "\n";
+    cout << "\n";
 
     for (int r = 0; r < size; ++r)
     {
-        std::cout << (r < 10 ? " " : "") << r << " ";
+        cout << (r < 10 ? " " : "") << r << " ";
         for (int c = 0; c < size; ++c)
         {
             char symbol = '.';
@@ -72,8 +73,8 @@ void Board::printBoardConsole() const
                 symbol = 'B';
             else if (grid[r][c] == StoneColor::WHITE)
                 symbol = 'W';
-            std::cout << " " << symbol << " ";
+            cout << " " << symbol << " ";
         }
-        std::cout << "\n";
+        cout << "\n";
     }
 }
