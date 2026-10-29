@@ -16,10 +16,7 @@ UI::UI(int windowWidth, int windowHeight)
     window.setFramerateLimit(60);
 
     const std::vector<std::string> fontPaths = {
-        "assets/arial.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf"};
+        "assets/arial.ttf"};
     for (const auto &path : fontPaths)
     {
         if (font.loadFromFile(path))
