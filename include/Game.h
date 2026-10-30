@@ -3,7 +3,6 @@
 
 #include "Board.h"
 #include <string>
-using namespace std;
 
 enum class GameMode
 {
@@ -19,7 +18,7 @@ public:
     bool makeMove(int row, int col);
     void switchTurn();
     StoneColor getCurrentTurn() const;
-    string getCurrentTurnString() const;
+    std::string getCurrentTurnString() const;
     const Board &getBoard() const;
     Board &getBoard();
     int getMoveCount() const;
