@@ -1,5 +1,4 @@
 #include "Game.h"
-using namespace std;
 
 Game::Game(int boardSize, GameMode gameMode)
     : board(boardSize), currentTurn(StoneColor::BLACK), mode(gameMode), moveCount(0)
@@ -43,7 +42,7 @@ StoneColor Game::getCurrentTurn() const
     return currentTurn;
 }
 
-string Game::getCurrentTurnString() const
+std::string Game::getCurrentTurnString() const
 {
     return (currentTurn == StoneColor::BLACK) ? "Black's Turn (Player 2)" : "White's Turn (Player 1)";
 }
