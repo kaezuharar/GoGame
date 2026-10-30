@@ -2,7 +2,6 @@
 #define BOARD_H
 
 #include <vector>
-using namespace std;
 
 enum class StoneColor
 {
@@ -27,7 +26,7 @@ public:
 
 private:
     int size;
-    vector<vector<StoneColor>> grid;
+    std::vector<std::vector<StoneColor>> grid;
 };
 
 #endif
