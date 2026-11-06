@@ -25,8 +25,16 @@ public:
     void printBoardConsole() const;
 
 private:
+    struct Position
+    {
+        int row;
+        int col;
+    };
+
     int size;
     std::vector<std::vector<StoneColor>> grid;
+
+    bool findGroup(int row, int col, std::vector<Position> &group) const;
 };
 
 #endif
