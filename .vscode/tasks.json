@@ -1,18 +1,37 @@
 {
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "type": "shell",
-      "label": "C/C++: clang++ build active file",
-      "command": "clang++ -std=c++17 src/main.cpp src/Game.cpp src/Board.cpp src/UI.cpp -Iinclude -I/opt/homebrew/opt/sfml@2/include -I/usr/local/opt/sfml@2/include -L/opt/homebrew/opt/sfml@2/lib -L/usr/local/opt/sfml@2/lib -lsfml-graphics -lsfml-window -lsfml-system -o GoGame && ./GoGame",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      },
-      "problemMatcher": ["$gcc"]
-    }
-  ]
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "type": "shell",
+            "label": "C/C++: clang++ build active file",
+            "command": "clang++ -std=c++17 src/main.cpp src/Game.cpp src/Board.cpp src/UI.cpp -Iinclude -I/opt/homebrew/opt/sfml@2/include -I/usr/local/opt/sfml@2/include -L/opt/homebrew/opt/sfml@2/lib -L/usr/local/opt/sfml@2/lib -lsfml-graphics -lsfml-window -lsfml-system -o GoGame && ./GoGame",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
+        },
+        {
+            "label": "Go Game - Windows",
+            "type": "process",
+            "command": "C:\\Windows\\System32\\cmd.exe",
+            "args": ["/d", "/c", "run.bat"],
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": {
+                    "PATH": "C:\\SFML\\bin;C:\\msys64\\ucrt64\\bin;${env:PATH}"
+                }
+            },
+            "problemMatcher": ["$gcc"],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        }
+    ]
 }
