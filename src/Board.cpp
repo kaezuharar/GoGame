@@ -1,4 +1,3 @@
-// AI-assisted: see AI03 in the README.md shipped with this patch.
 #include "Board.h"
 #include <iostream>
 #include <queue>
@@ -15,12 +14,16 @@ Board::Board(int boardSize) : size(boardSize)
     {
         size = DEFAULT_SIZE;
     }
+
     initBoard();
 }
 
 void Board::initBoard()
 {
     grid.assign(size, std::vector<StoneColor>(size, StoneColor::EMPTY));
+
+    koPoint = {-1, -1};
+    koForbiddenColor = StoneColor::EMPTY;
 }
 
 int Board::getSize() const
@@ -28,9 +31,37 @@ int Board::getSize() const
     return size;
 }
 
-bool Board::isValidPosition(int row, int col) const
+bool Board::isValidPosition(int row, int col, StoneColor color) const
 {
-    return (row >= 0 && row < size && col >= 0 && col < size);
+    if (row < 0 || row >= size || col < 0 || col >= size)
+    {
+        return false;
+    }
+
+    // Khong truyen mau quan: chi kiem tra toa do.
+    if (color == StoneColor::EMPTY)
+    {
+        return true;
+    }
+
+    if (color != StoneColor::BLACK && color != StoneColor::WHITE)
+    {
+        return false;
+    }
+
+    if (grid[row][col] != StoneColor::EMPTY)
+    {
+        return false;
+    }
+
+    // Cam doi phuong bat lai ngay tai diem Ko.
+    if (row == koPoint.row && col == koPoint.col &&
+        color == koForbiddenColor)
+    {
+        return false;
+    }
+
+    return true;
 }
 
 bool Board::isEmpty(int row, int col) const
@@ -39,6 +70,7 @@ bool Board::isEmpty(int row, int col) const
     {
         return false;
     }
+
     return grid[row][col] == StoneColor::EMPTY;
 }
 
@@ -48,31 +80,34 @@ StoneColor Board::getStone(int row, int col) const
     {
         return StoneColor::EMPTY;
     }
+
     return grid[row][col];
 }
 
 bool Board::placeStone(int row, int col, StoneColor color)
 {
-    if (color == StoneColor::EMPTY || !isEmpty(row, col))
+    // Kiem tra mau quan, toa do, o trong va Ko.
+    if (color == StoneColor::EMPTY || !isValidPosition(row, col, color))
     {
         return false;
     }
+
     std::vector<std::vector<StoneColor>> previousGrid = grid;
     grid[row][col] = color;
 
-    StoneColor opponent = (color == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
+    StoneColor opponent = (color == StoneColor::BLACK)
+                              ? StoneColor::WHITE
+                              : StoneColor::BLACK;
 
-    for(int direction = 0; direction < 4; direction++)
+    std::vector<Position> capturedStones;
+
+    // Tim va bat cac nhom doi phuong het khi.
+    for (int direction = 0; direction < 4; ++direction)
     {
         int r = row + dr[direction];
         int c = col + dc[direction];
 
-        if(!isValidPosition(r, c))
-        {
-            continue;
-        }
-
-        if(grid[r][c] != opponent)
+        if (!isValidPosition(r, c) || grid[r][c] != opponent)
         {
             continue;
         }
@@ -80,65 +115,93 @@ bool Board::placeStone(int row, int col, StoneColor color)
         std::vector<Position> enemyGroup;
         int enemyLiberties = getGroupAndLiberties(r, c, enemyGroup);
 
-        if(enemyLiberties == 0)
+        if (enemyLiberties == 0)
         {
-            for(int i = 0; i < static_cast<int>(enemyGroup.size()); i++)
+            for (int i = 0; i < static_cast<int>(enemyGroup.size()); ++i)
             {
-                int capturedRow = enemyGroup[i].row;
-                int capturedCol = enemyGroup[i].col;
-                grid[capturedRow][capturedCol] = StoneColor::EMPTY;
+                Position captured = enemyGroup[i];
+
+                grid[captured.row][captured.col] = StoneColor::EMPTY;
+                capturedStones.push_back(captured);
             }
         }
     }
 
-    if(countLiberties(row, col) == 0)
+    // Bat quan doi phuong truoc, sau do moi kiem tra tu sat.
+    std::vector<Position> ownGroup;
+    int ownLiberties = getGroupAndLiberties(row, col, ownGroup);
+    if (ownLiberties == 0)
     {
         grid = previousGrid;
         return false;
     }
+
+    // Nuoc di da hop le: xoa lenh cam Ko cu.
+    koPoint = {-1, -1};
+    koForbiddenColor = StoneColor::EMPTY;
+
+    // Nhan dien Ko moi.
+    if (capturedStones.size() == 1 &&
+        ownGroup.size() == 1 &&
+        ownLiberties == 1)
+    {
+        koPoint = capturedStones[0];
+        koForbiddenColor = opponent;
+    }
+
     return true;
 }
 
-int Board::getGroupAndLiberties(int row, int col, std::vector<Position> &group) const
+int Board::getGroupAndLiberties(int row, int col,
+                                std::vector<Position> &group) const
 {
     group.clear();
+
     if (!isValidPosition(row, col) || isEmpty(row, col))
     {
         return 0;
     }
 
-    std::vector<std::vector<bool>> visited(size, std::vector<bool>(size, false));
-    std::vector<std::vector<bool>> countedLiberties(size, std::vector<bool>(size, false));
+    std::vector<std::vector<bool>> visited(
+        size, std::vector<bool>(size, false));
+
+    std::vector<std::vector<bool>> countedLiberties(
+        size, std::vector<bool>(size, false));
 
     std::queue<Position> pending;
+
     StoneColor groupColor = grid[row][col];
     int libertyCount = 0;
 
     pending.push({row, col});
     visited[row][col] = true;
-    
-    while(!pending.empty())
+
+    while (!pending.empty())
     {
         Position current = pending.front();
         pending.pop();
 
         group.push_back(current);
-        for(int direction = 0; direction < 4; direction++)
+
+        for (int direction = 0; direction < 4; ++direction)
         {
             int r = current.row + dr[direction];
             int c = current.col + dc[direction];
 
-            if(!isValidPosition(r, c))
+            if (!isValidPosition(r, c))
             {
                 continue;
             }
 
-            if(grid[r][c] == StoneColor::EMPTY && !countedLiberties[r][c])
+            if (grid[r][c] == StoneColor::EMPTY)
             {
-                countedLiberties[r][c] = true;
-                ++libertyCount;
+                if (!countedLiberties[r][c])
+                {
+                    countedLiberties[r][c] = true;
+                    ++libertyCount;
+                }
             }
-            else if(grid[r][c] == groupColor && !visited[r][c])
+            else if (grid[r][c] == groupColor && !visited[r][c])
             {
                 visited[r][c] = true;
                 pending.push({r, c});
@@ -171,9 +234,13 @@ void Board::printBoardConsole() const
         {
             char symbol = '.';
             if (grid[r][c] == StoneColor::BLACK)
+            {
                 symbol = 'B';
+            }
             else if (grid[r][c] == StoneColor::WHITE)
+            {
                 symbol = 'W';
+            }
             std::cout << " " << symbol << " ";
         }
         std::cout << "\n";
