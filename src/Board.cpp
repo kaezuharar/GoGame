@@ -1,3 +1,4 @@
+// AI-assisted: see AI03 in the README.md shipped with this patch.
 #include "Board.h"
 #include <iostream>
 #include <queue>
@@ -77,9 +78,9 @@ bool Board::placeStone(int row, int col, StoneColor color)
         }
 
         std::vector<Position> enemyGroup;
-        bool hasLiberty = findGroup(r, c, enemyGroup);
+        int enemyLiberties = getGroupAndLiberties(r, c, enemyGroup);
 
-        if(!hasLiberty)
+        if(enemyLiberties == 0)
         {
             for(int i = 0; i < static_cast<int>(enemyGroup.size()); i++)
             {
@@ -90,10 +91,7 @@ bool Board::placeStone(int row, int col, StoneColor color)
         }
     }
 
-    std::vector<Position> ownGroup;
-    bool hasLiberty = findGroup(row, col, ownGroup);
-
-    if(!hasLiberty)
+    if(countLiberties(row, col) == 0)
     {
         grid = previousGrid;
         return false;
@@ -101,14 +99,20 @@ bool Board::placeStone(int row, int col, StoneColor color)
     return true;
 }
 
-bool Board::findGroup(int row, int col, std::vector<Position> &group) const
+int Board::getGroupAndLiberties(int row, int col, std::vector<Position> &group) const
 {
     group.clear();
+    if (!isValidPosition(row, col) || isEmpty(row, col))
+    {
+        return 0;
+    }
+
     std::vector<std::vector<bool>> visited(size, std::vector<bool>(size, false));
+    std::vector<std::vector<bool>> countedLiberties(size, std::vector<bool>(size, false));
 
     std::queue<Position> pending;
     StoneColor groupColor = grid[row][col];
-    bool hasLiberty = false;
+    int libertyCount = 0;
 
     pending.push({row, col});
     visited[row][col] = true;
@@ -129,9 +133,10 @@ bool Board::findGroup(int row, int col, std::vector<Position> &group) const
                 continue;
             }
 
-            if(grid[r][c] == StoneColor::EMPTY)
+            if(grid[r][c] == StoneColor::EMPTY && !countedLiberties[r][c])
             {
-                hasLiberty = true;
+                countedLiberties[r][c] = true;
+                ++libertyCount;
             }
             else if(grid[r][c] == groupColor && !visited[r][c])
             {
@@ -141,7 +146,13 @@ bool Board::findGroup(int row, int col, std::vector<Position> &group) const
         }
     }
 
-    return hasLiberty;
+    return libertyCount;
+}
+
+int Board::countLiberties(int row, int col) const
+{
+    std::vector<Position> group;
+    return getGroupAndLiberties(row, col, group);
 }
 
 void Board::printBoardConsole() const
