@@ -1,4 +1,3 @@
-// AI-assisted: see AI03 in the README.md shipped with this patch.
 #ifndef BOARD_H
 #define BOARD_H
 
@@ -24,13 +23,20 @@ public:
 
     explicit Board(int boardSize = DEFAULT_SIZE);
     void initBoard();
+
     int getSize() const;
-    bool isValidPosition(int row, int col) const;
+
+    // EMPTY: chi kiem tra toa do.
+    // BLACK/WHITE: kiem tra them o trong va Ko.
+    bool isValidPosition(int row, int col,
+                         StoneColor color = StoneColor::EMPTY) const;
+
     bool isEmpty(int row, int col) const;
     StoneColor getStone(int row, int col) const;
 
-    // Returns the number of unique liberties; fills group with connected stones.
-    int getGroupAndLiberties(int row, int col, std::vector<Position> &group) const;
+    int getGroupAndLiberties(int row, int col,
+                            std::vector<Position> &group) const;
+
     int countLiberties(int row, int col) const;
 
     bool placeStone(int row, int col, StoneColor color);
@@ -39,6 +45,9 @@ public:
 private:
     int size;
     std::vector<std::vector<StoneColor>> grid;
+
+    Position koPoint{-1, -1};
+    StoneColor koForbiddenColor = StoneColor::EMPTY;
 };
 
 #endif
