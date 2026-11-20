@@ -187,23 +187,23 @@ void UI::render(const Game &game)
 void UI::drawBoardGrid(int boardSize)
 {
     float gridSpan = cellSize * static_cast<float>(boardSize - 1);
-
     sf::RectangleShape boardRect(sf::Vector2f(gridSpan + 60.0f, gridSpan + 60.0f));
-    boardRect.setPosition(margin - 30.0f, margin - 30.0f);
+    boardRect.setPosition(std::round(margin - 30.0f), std::round(margin - 30.0f));
     boardRect.setFillColor(sf::Color(220, 179, 92));
     boardRect.setOutlineThickness(3.0f);
     boardRect.setOutlineColor(sf::Color(90, 60, 25));
     window.draw(boardRect);
-
+    // Dùng số nguyên pixel (1.0f cho nét mảnh đều, hoặc 2.0f cho nét đậm đều)
+    const float lineThickness = 1.0f;
     for (int i = 0; i < boardSize; ++i)
     {
-        sf::RectangleShape hLine(sf::Vector2f(gridSpan, 1.5f));
-        hLine.setPosition(margin, margin + i * cellSize);
+        float offset = std::round(margin + i * cellSize);
+        sf::RectangleShape hLine(sf::Vector2f(gridSpan + lineThickness, lineThickness));
+        hLine.setPosition(std::round(margin), offset);
         hLine.setFillColor(sf::Color(40, 30, 20));
         window.draw(hLine);
-
-        sf::RectangleShape vLine(sf::Vector2f(1.5f, gridSpan));
-        vLine.setPosition(margin + i * cellSize, margin);
+        sf::RectangleShape vLine(sf::Vector2f(lineThickness, gridSpan + lineThickness));
+        vLine.setPosition(offset, std::round(margin));
         vLine.setFillColor(sf::Color(40, 30, 20));
         window.draw(vLine);
     }
