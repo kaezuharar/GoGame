@@ -15,8 +15,7 @@ UI::UI(int windowWidth, int windowHeight)
 {
     window.setFramerateLimit(60);
 
-    const std::vector<std::string> fontPaths = {
-        "assets/arial.ttf"};
+    const std::vector<std::string> fontPaths = {"assets/arial.ttf"};
     for (const auto &path : fontPaths)
     {
         if (font.loadFromFile(path))
@@ -128,12 +127,12 @@ void UI::render(const Game &game)
 {
     window.clear(sf::Color(35, 39, 46));
 
-    int boardSize = game.getBoard().getSize();
+    int boardSize = game.getBoard().getSize ();
     drawBoardGrid(boardSize);
     drawStarPoints(boardSize);
     drawStones(game.getBoard());
-    // drawHoverPreview(game);
-    // drawTurnIndicatorPanel(game);
+    drawHoverPreview(game);
+    drawTurnIndicatorPanel(game);
 
     window.display();
 }
