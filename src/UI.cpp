@@ -1,7 +1,40 @@
 #include "UI.h"
+#include <algorithm>
 #include <cmath>
-#include <vector>
 #include <string>
+#include <vector>
+
+namespace
+{
+    constexpr float PANEL_MIN_WIDTH = 240.0f;
+
+    // Tính vị trí và kích thước của Panel bên phải
+    sf::FloatRect getPanelRect(int windowWidth, int windowHeight, float margin)
+    {
+        float boardMaxSpan = std::min(
+            static_cast<float>(windowHeight) - 2.0f * margin,
+            static_cast<float>(windowWidth) - PANEL_MIN_WIDTH - 2.0f * margin - 20.0f);
+
+        float panelX = margin + boardMaxSpan + 45.0f;
+        float panelY = margin - 30.0f;
+        float panelW = std::max(180.0f, static_cast<float>(windowWidth) - panelX - 20.0f);
+        float panelH = static_cast<float>(windowHeight) - 2.0f * (margin - 30.0f);
+
+        return sf::FloatRect(panelX, panelY, panelW, panelH);
+    }
+
+    // Tính vùng nút Reset nằm ở dưới bảng điều khiển
+    sf::FloatRect getResetButtonRect(int windowWidth, int windowHeight, float margin)
+    {
+        sf::FloatRect panel = getPanelRect(windowWidth, windowHeight, margin);
+        float btnW = panel.width - 40.0f;
+        float btnH = 44.0f;
+        float btnX = panel.left + 20.0f;
+        float btnY = panel.top + panel.height - btnH - 25.0f;
+
+        return sf::FloatRect(btnX, btnY, btnW, btnH);
+    }
+}
 
 UI::UI(int windowWidth, int windowHeight)
     : width(windowWidth),
@@ -15,8 +48,7 @@ UI::UI(int windowWidth, int windowHeight)
 {
     window.setFramerateLimit(60);
 
-    const std::vector<std::string> fontPaths = {
-        "assets/arial.ttf"};
+    const std::vector<std::string> fontPaths = {"assets/arial.ttf"};
     for (const auto &path : fontPaths)
     {
         if (font.loadFromFile(path))
@@ -32,9 +64,12 @@ void UI::run(Game &game)
     int boardSize = game.getBoard().getSize();
     if (boardSize > 1)
     {
-        cellSize = (height - 2.0f * margin) / static_cast<float>(boardSize - 1);
+        float availableSpan = std::min(
+            static_cast<float>(height) - 2.0f * margin,
+            static_cast<float>(width) - PANEL_MIN_WIDTH - 2.0f * margin - 20.0f);
+        // Làm tròn thành số nguyên pixel để mọi ô có khoảng cách pixel bằng nhau tuyệt đối
+        cellSize = std::floor(availableSpan / static_cast<float>(boardSize - 1));
     }
-
     while (window.isOpen())
     {
         processEvents(game);
@@ -46,6 +81,7 @@ void UI::processEvents(Game &game)
 {
     sf::Event event;
     int boardSize = game.getBoard().getSize();
+    sf::FloatRect resetBtnRect = getResetButtonRect(width, height, margin);
 
     while (window.pollEvent(event))
     {
@@ -55,11 +91,7 @@ void UI::processEvents(Game &game)
         }
         else if (event.type == sf::Event::KeyPressed)
         {
-            if (event.key.code == sf::Keyboard::R)
-            {
-                game.resetGame();
-            }
-            else if (event.key.code == sf::Keyboard::Escape)
+            if (event.key.code == sf::Keyboard::Escape)
             {
                 window.close();
             }
@@ -82,6 +114,20 @@ void UI::processEvents(Game &game)
         {
             if (event.mouseButton.button == sf::Mouse::Left)
             {
+                sf::Vector2f clickPos(
+                    static_cast<float>(event.mouseButton.x),
+                    static_cast<float>(event.mouseButton.y));
+
+                // Kiểm tra nếu người chơi bấm vào nút Reset
+                if (resetBtnRect.contains(clickPos))
+                {
+                    game.resetGame();
+                    hoverRow = -1;
+                    hoverCol = -1;
+                    continue;
+                }
+
+                // Kiểm tra đánh cờ trên bàn
                 int r = -1, c = -1;
                 if (pixelToBoardIndex(event.mouseButton.x, event.mouseButton.y, boardSize, r, c))
                 {
@@ -132,8 +178,8 @@ void UI::render(const Game &game)
     drawBoardGrid(boardSize);
     drawStarPoints(boardSize);
     drawStones(game.getBoard());
-    // drawHoverPreview(game);
-    // drawTurnIndicatorPanel(game);
+    drawHoverPreview(game);
+    drawTurnIndicatorPanel(game);
 
     window.display();
 }
@@ -141,23 +187,23 @@ void UI::render(const Game &game)
 void UI::drawBoardGrid(int boardSize)
 {
     float gridSpan = cellSize * static_cast<float>(boardSize - 1);
-
     sf::RectangleShape boardRect(sf::Vector2f(gridSpan + 60.0f, gridSpan + 60.0f));
-    boardRect.setPosition(margin - 30.0f, margin - 30.0f);
+    boardRect.setPosition(std::round(margin - 30.0f), std::round(margin - 30.0f));
     boardRect.setFillColor(sf::Color(220, 179, 92));
     boardRect.setOutlineThickness(3.0f);
     boardRect.setOutlineColor(sf::Color(90, 60, 25));
     window.draw(boardRect);
-
+    // Dùng số nguyên pixel (1.0f cho nét mảnh đều, hoặc 2.0f cho nét đậm đều)
+    const float lineThickness = 1.0f;
     for (int i = 0; i < boardSize; ++i)
     {
-        sf::RectangleShape hLine(sf::Vector2f(gridSpan, 1.5f));
-        hLine.setPosition(margin, margin + i * cellSize);
+        float offset = std::round(margin + i * cellSize);
+        sf::RectangleShape hLine(sf::Vector2f(gridSpan + lineThickness, lineThickness));
+        hLine.setPosition(std::round(margin), offset);
         hLine.setFillColor(sf::Color(40, 30, 20));
         window.draw(hLine);
-
-        sf::RectangleShape vLine(sf::Vector2f(1.5f, gridSpan));
-        vLine.setPosition(margin + i * cellSize, margin);
+        sf::RectangleShape vLine(sf::Vector2f(lineThickness, gridSpan + lineThickness));
+        vLine.setPosition(offset, std::round(margin));
         vLine.setFillColor(sf::Color(40, 30, 20));
         window.draw(vLine);
     }
@@ -252,10 +298,11 @@ void UI::drawHoverPreview(const Game &game)
 
 void UI::drawTurnIndicatorPanel(const Game &game)
 {
-    float panelX = height + 10.0f;
-    float panelY = margin - 30.0f;
-    float panelW = width - panelX - 30.0f;
-    float panelH = height - 2.0f * (margin - 30.0f);
+    sf::FloatRect panelBounds = getPanelRect(width, height, margin);
+    float panelX = panelBounds.left;
+    float panelY = panelBounds.top;
+    float panelW = panelBounds.width;
+    float panelH = panelBounds.height;
 
     sf::RectangleShape panel(sf::Vector2f(panelW, panelH));
     panel.setPosition(panelX, panelY);
@@ -264,10 +311,28 @@ void UI::drawTurnIndicatorPanel(const Game &game)
     panel.setOutlineColor(sf::Color(100, 110, 125));
     window.draw(panel);
 
-    float indicatorRadius = 26.0f;
+    // Sử dụng currentY cộng dồn động để các hàng không bao giờ chồng lên nhau
+    float currentY = panelY + 20.0f;
+
+    if (fontLoaded)
+    {
+        sf::Text titleText("GO GAME - 2P MODE", font, 18);
+        titleText.setFillColor(sf::Color(220, 179, 92));
+        titleText.setPosition(panelX + 20.0f, currentY);
+        window.draw(titleText);
+
+        currentY += titleText.getLocalBounds().height + 28.0f;
+    }
+    else
+    {
+        currentY += 40.0f;
+    }
+
+    // Quân cờ hiển thị lượt đi hiện tại
+    float indicatorRadius = 24.0f;
     sf::CircleShape turnStone(indicatorRadius);
     turnStone.setOrigin(indicatorRadius, indicatorRadius);
-    turnStone.setPosition(panelX + panelW / 2.0f, panelY + 95.0f);
+    turnStone.setPosition(panelX + panelW / 2.0f, currentY + indicatorRadius);
 
     if (game.getCurrentTurn() == StoneColor::BLACK)
     {
@@ -283,26 +348,62 @@ void UI::drawTurnIndicatorPanel(const Game &game)
     }
     window.draw(turnStone);
 
+    currentY += indicatorRadius * 2.0f + 22.0f;
+
     if (fontLoaded)
     {
-        sf::Text titleText("GO GAME - 2P MODE", font, 20);
-        titleText.setFillColor(sf::Color(220, 179, 92));
-        titleText.setPosition(panelX + 20.0f, panelY + 20.0f);
-        window.draw(titleText);
-
         sf::Text turnText(game.getCurrentTurnString(), font, 16);
         turnText.setFillColor(sf::Color::White);
-        turnText.setPosition(panelX + 20.0f, panelY + 145.0f);
+        turnText.setLineSpacing(1.25f);
+        turnText.setPosition(panelX + 20.0f, currentY);
         window.draw(turnText);
+
+        currentY += turnText.getLocalBounds().height + 22.0f;
 
         sf::Text movesText("Moves played: " + std::to_string(game.getMoveCount()), font, 15);
         movesText.setFillColor(sf::Color(200, 205, 215));
-        movesText.setPosition(panelX + 20.0f, panelY + 190.0f);
+        movesText.setPosition(panelX + 20.0f, currentY);
         window.draw(movesText);
 
-        sf::Text helpText("Controls (Week 1):\n- Left Click: Place stone\n- Press [R]: Reset board\n- Press [Esc]: Exit", font, 14);
+        currentY += movesText.getLocalBounds().height + 30.0f;
+
+        sf::Text helpText(
+            "Controls:\n"
+            "- Left Click: Place stone\n"
+            "- Reset Button: New game\n"
+            "- Press [Esc]: Exit",
+            font, 14);
         helpText.setFillColor(sf::Color(170, 180, 195));
-        helpText.setPosition(panelX + 20.0f, panelY + 250.0f);
+        helpText.setLineSpacing(1.35f);
+        helpText.setPosition(panelX + 20.0f, currentY);
         window.draw(helpText);
+    }
+
+    // Vẽ nút Reset Board
+    sf::FloatRect btnBounds = getResetButtonRect(width, height, margin);
+    sf::Vector2i mousePixel = sf::Mouse::getPosition(window);
+    bool isHoveringReset = btnBounds.contains(
+        static_cast<float>(mousePixel.x),
+        static_cast<float>(mousePixel.y));
+
+    sf::RectangleShape resetBtn(sf::Vector2f(btnBounds.width, btnBounds.height));
+    resetBtn.setPosition(btnBounds.left, btnBounds.top);
+    resetBtn.setFillColor(isHoveringReset ? sf::Color(205, 95, 75) : sf::Color(175, 70, 55));
+    resetBtn.setOutlineThickness(2.0f);
+    resetBtn.setOutlineColor(isHoveringReset ? sf::Color(245, 215, 150) : sf::Color(220, 179, 92));
+    window.draw(resetBtn);
+
+    if (fontLoaded)
+    {
+        sf::Text btnText("RESET BOARD", font, 15);
+        btnText.setFillColor(sf::Color::White);
+        sf::FloatRect textRect = btnText.getLocalBounds();
+        btnText.setOrigin(
+            textRect.left + textRect.width / 2.0f,
+            textRect.top + textRect.height / 2.0f);
+        btnText.setPosition(
+            btnBounds.left + btnBounds.width / 2.0f,
+            btnBounds.top + btnBounds.height / 2.0f);
+        window.draw(btnText);
     }
 }
