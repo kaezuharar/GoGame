@@ -159,7 +159,7 @@ void UI::drawBoardGrid(int boardSize)
         window.draw(hLine);
 
         sf::RectangleShape vLine(sf::Vector2f(1.5f, gridSpan));
-        vLine.setPosition(margin + i * cellSize, margin);
+        vLine.setPosition(pos, base);
         vLine.setFillColor(sf::Color(40, 30, 20));
         window.draw(vLine);
     }
