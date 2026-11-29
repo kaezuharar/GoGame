@@ -16,6 +16,8 @@ public:
     explicit Game(int boardSize = Board::DEFAULT_SIZE, GameMode gameMode = GameMode::TWO_PLAYER);
     void resetGame();
     bool makeMove(int row, int col);
+    bool passTurn();
+    bool isAwaitingScoreConfirmation() const;
     void switchTurn();
     StoneColor getCurrentTurn() const;
     std::string getCurrentTurnString() const;
@@ -30,6 +32,7 @@ private:
     StoneColor currentTurn;
     GameMode mode;
     int moveCount;
+    int consecutivePasses = 0;
 };
 
 #endif

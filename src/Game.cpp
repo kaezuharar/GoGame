@@ -11,18 +11,41 @@ void Game::resetGame()
     board.initBoard();
     currentTurn = StoneColor::BLACK;
     moveCount = 0;
+    consecutivePasses = 0;
 }
 
 bool Game::makeMove(int row, int col)
 {
+    if(isAwaitingScoreConfirmation())
+    {
+        return false;
+    }
     if (!board.placeStone(row, col, currentTurn))
     {
         return false;
     }
 
     ++moveCount;
+    consecutivePasses = 0;
     switchTurn();
     return true;
+}
+
+bool Game::passTurn()
+{
+    if(isAwaitingScoreConfirmation())
+    {
+        return false;
+    }
+
+    ++consecutivePasses;
+    switchTurn();
+    return true;
+}
+
+bool Game::isAwaitingScoreConfirmation() const
+{
+    return consecutivePasses == 2;
 }
 
 void Game::switchTurn()
