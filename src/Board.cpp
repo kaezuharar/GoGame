@@ -22,13 +22,36 @@ void Board::initBoard()
 {
     grid.assign(size, std::vector<StoneColor>(size, StoneColor::EMPTY));
 
-    koPoint = {-1, -1};
-    koForbiddenColor = StoneColor::EMPTY;
+    boardHistory.clear();
+    boardHistory.insert(serialize());
 }
 
 int Board::getSize() const
 {
     return size;
+}
+
+std::string Board::serialize() const
+{
+    std::string state;
+    state.reserve(size * size);
+    for(int r = 0; r < size; r++)
+    {
+        for(int c = 0; c < size; c++)
+        {
+            if(grid[r][c] == StoneColor::BLACK)
+            {
+                state.push_back('B');
+            }
+            else if(grid[r][c] == StoneColor::WHITE){
+                state.push_back('W');
+            }
+            else{
+                state.push_back('.');
+            }
+        }
+    }
+    return state;
 }
 
 bool Board::isValidPosition(int row, int col, StoneColor color) const
@@ -38,7 +61,7 @@ bool Board::isValidPosition(int row, int col, StoneColor color) const
         return false;
     }
 
-    // Khong truyen mau quan: chi kiem tra toa do.
+    // khong truyen mau quan, chi kiem tra toa do
     if (color == StoneColor::EMPTY)
     {
         return true;
@@ -53,14 +76,6 @@ bool Board::isValidPosition(int row, int col, StoneColor color) const
     {
         return false;
     }
-
-    // Cam doi phuong bat lai ngay tai diem Ko.
-    if (row == koPoint.row && col == koPoint.col &&
-        color == koForbiddenColor)
-    {
-        return false;
-    }
-
     return true;
 }
 
@@ -86,12 +101,12 @@ StoneColor Board::getStone(int row, int col) const
 
 bool Board::placeStone(int row, int col, StoneColor color)
 {
-    // Kiem tra mau quan, toa do, o trong va Ko.
+    // kiem tra mau quan, toa do, o trong
     if (color == StoneColor::EMPTY || !isValidPosition(row, col, color))
     {
         return false;
     }
-
+    // sao luu de co the hoan tac neu vi pham tu sat hoac superKO
     std::vector<std::vector<StoneColor>> previousGrid = grid;
     grid[row][col] = color;
 
@@ -101,7 +116,7 @@ bool Board::placeStone(int row, int col, StoneColor color)
 
     std::vector<Position> capturedStones;
 
-    // Tim va bat cac nhom doi phuong het khi.
+    // tim va bat cac nhom doi phuong het khi
     for (int direction = 0; direction < 4; ++direction)
     {
         int r = row + dr[direction];
@@ -127,7 +142,7 @@ bool Board::placeStone(int row, int col, StoneColor color)
         }
     }
 
-    // Bat quan doi phuong truoc, sau do moi kiem tra tu sat.
+    // bat quan doi phuong truoc, sau do moi kiem tra tu sat.
     std::vector<Position> ownGroup;
     int ownLiberties = getGroupAndLiberties(row, col, ownGroup);
     if (ownLiberties == 0)
@@ -136,19 +151,15 @@ bool Board::placeStone(int row, int col, StoneColor color)
         return false;
     }
 
-    // Nuoc di da hop le: xoa lenh cam Ko cu.
-    koPoint = {-1, -1};
-    koForbiddenColor = StoneColor::EMPTY;
+    //kiem tra superKO
 
-    // Nhan dien Ko moi.
-    if (capturedStones.size() == 1 &&
-        ownGroup.size() == 1 &&
-        ownLiberties == 1)
+    std::string nextState = serialize();
+    if(boardHistory.find(nextState) != boardHistory.end())
     {
-        koPoint = capturedStones[0];
-        koForbiddenColor = opponent;
+        grid = previousGrid;
+        return false;
     }
-
+    boardHistory.insert(nextState);
     return true;
 }
 

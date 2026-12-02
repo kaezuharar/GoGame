@@ -1,7 +1,9 @@
 #ifndef BOARD_H
 #define BOARD_H
 
+#include <string>
 #include <vector>
+#include <unordered_set>
 
 enum class StoneColor
 {
@@ -40,14 +42,15 @@ public:
     int countLiberties(int row, int col) const;
 
     bool placeStone(int row, int col, StoneColor color);
+
+    std::string serialize() const;
     void printBoardConsole() const;
 
 private:
     int size;
     std::vector<std::vector<StoneColor>> grid;
-
-    Position koPoint{-1, -1};
-    StoneColor koForbiddenColor = StoneColor::EMPTY;
+    
+    std::unordered_set<std::string> boardHistory;
 };
 
 #endif
