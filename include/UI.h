@@ -1,35 +1,88 @@
 #ifndef UI_H
 #define UI_H
 
-#include <SFML/Graphics.hpp>
 #include "Game.h"
 
-class UI
-{
-public:
-    UI(int windowWidth = 1000, int windowHeight = 760);
-    void run(Game &game);
+#include <SFML/Graphics.hpp>
 
-private:
-    int width;
-    int height;
-    float margin;
-    float cellSize;
-    int hoverRow;
-    int hoverCol;
+#include <filesystem>
+#include <string>
+#include <vector>
 
-    sf::RenderWindow window;
-    sf::Font font;
-    bool fontLoaded;
-    void processEvents(Game &game);
-    bool pixelToBoardIndex(int mouseX, int mouseY, int boardSize, int &outRow, int &outCol) const;
-    sf::Vector2f boardIndexToPixel(int row, int col) const;
-    void render(const Game &game);
-    void drawBoardGrid(int boardSize);
-    void drawStarPoints(int boardSize);
-    void drawStones(const Board &board);
-    void drawHoverPreview(const Game &game);
-    void drawTurnIndicatorPanel(const Game &game);
+enum class ScreenState {
+    MAIN_MENU = 0,
+    IN_GAME = 1
 };
 
-#endif
+struct BoardTheme {
+    std::string name;
+    sf::Color boardFill;
+    sf::Color gridLine;
+    sf::Color coordText;
+};
+
+class UI {
+public:
+    explicit UI(Game& gameRef);
+    void run();
+
+private:
+    struct WoodPalette {
+        static inline const sf::Color DarkRecessBg{43, 30, 15};
+        static inline const sf::Color KayaBoard{210, 155, 85};
+        static inline const sf::Color BoardInk{35, 20, 8};
+        static inline const sf::Color GoldAccent{230, 185, 90};
+
+        static inline const sf::Color MenuBg{65, 45, 23};
+        static inline const sf::Color MenuSectionTitle{225, 180, 85};
+
+        static inline const sf::Color MenuOptBg{42, 28, 14, 238};
+        static inline const sf::Color MenuOptText{222, 208, 192};
+        static inline const sf::Color MenuOptActiveBg{122, 80, 36};
+
+        static inline const sf::Color StartBtnBg{178, 112, 40};
+        static inline const sf::Color StartBtnHoverBg{140, 84, 26};
+        static inline const sf::Color MenuSecBtnBg{140, 90, 38};
+        static inline const sf::Color MenuSecHoverBg{108, 68, 26};
+
+        static inline const sf::Color SidePanelBg{86, 61, 33};
+        static inline const sf::Color SidePanelDivider{120, 90, 50};
+        static inline const sf::Color InfoCardBg{70, 49, 26};
+
+        static inline const sf::Color GameBtnBg{75, 52, 26};
+        static inline const sf::Color GameBtnText{220, 210, 195};
+        static inline const sf::Color GameBtnHoverBg{105, 70, 32};
+        static inline const sf::Color GameBtnDisabledBg{50, 40, 32};
+        static inline const sf::Color GameBtnDisabledText{100, 90, 80};
+    };
+
+    Game& game;
+    sf::RenderWindow window;
+    ScreenState currentScreen;
+
+    bool isFullscreen;
+    unsigned int windowedWidth;
+    unsigned int windowedHeight;
+    float viewWidth;
+    float viewHeight;
+
+    std::vector<BoardTheme> themes;
+    int currentThemeIndex;
+
+    std::filesystem::path projectRoot;
+    std::filesystem::path saveFilePath;
+
+    sf::Font font;
+    bool fontLoaded;
+
+    void detectProjectRoot();
+    void initDefaultWindowSize();
+    void createOrRecreateWindow();
+    void initThemes();
+    void loadFontWithFallback();
+
+    void processEvents();
+    void render();
+};
+
+#endif // UI_H
