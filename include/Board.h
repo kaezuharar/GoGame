@@ -1,6 +1,7 @@
 #ifndef BOARD_H
 #define BOARD_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <unordered_set>
@@ -21,7 +22,21 @@ public:
         int col;
     };
 
+    struct ScoreResult
+    {
+        int blackStones = 0;
+        int whiteStones = 0;
+        int blackTerritory = 0;
+        int whiteTerritory = 0;
+        int neutralPoints = 0;
+        double komi = DEFAULT_KOMI;
+        double blackTotal = 0.0;
+        double whiteTotal = 0.0;
+        StoneColor winner = StoneColor::EMPTY;
+    };
+
     static const int DEFAULT_SIZE = 19;
+    static constexpr double DEFAULT_KOMI = 7.5;
 
     explicit Board(int boardSize = DEFAULT_SIZE);
     void initBoard();
@@ -44,6 +59,11 @@ public:
     bool placeStone(int row, int col, StoneColor color);
 
     std::string serialize() const;
+
+    ScoreResult calculateChineseScore(
+        double komi = DEFAULT_KOMI,
+        const std::vector<uint8_t> &deadMask = {}) const;
+
     void printBoardConsole() const;
 
 private:
