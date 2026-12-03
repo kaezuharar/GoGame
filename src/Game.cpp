@@ -1,7 +1,12 @@
 #include "Game.h"
 
-Game::Game(int boardSize, GameMode gameMode)
-    : board(boardSize), currentTurn(StoneColor::BLACK), mode(gameMode), moveCount(0)
+Game::Game(int boardSize, GameMode gameMode, double komiValue)
+    : board(boardSize), 
+    currentTurn(StoneColor::BLACK), 
+    mode(gameMode), 
+    moveCount(0),
+    consecutivePasses(0),
+    komi(komiValue)
 {
     resetGame();
 }
@@ -10,16 +15,24 @@ void Game::resetGame()
 {
     board.initBoard();
     currentTurn = StoneColor::BLACK;
+    phase = GamePhase::PLAYING;
     moveCount = 0;
     consecutivePasses = 0;
+
+    const int size = board.getSize();
+    deadMask.assign(size * size, 0);
+
+    finalScore = Board::ScoreResult{};
+    finalScore.komi = komi;
 }
 
 bool Game::makeMove(int row, int col)
 {
-    if(isAwaitingScoreConfirmation())
+    if(phase != GamePhase::PLAYING)
     {
         return false;
     }
+
     if (!board.placeStone(row, col, currentTurn))
     {
         return false;
@@ -33,19 +46,138 @@ bool Game::makeMove(int row, int col)
 
 bool Game::passTurn()
 {
-    if(isAwaitingScoreConfirmation())
+    if(phase != GamePhase::PLAYING)
     {
         return false;
     }
 
     ++consecutivePasses;
     switchTurn();
+
+    if(consecutivePasses >= 2)
+    {
+        phase = GamePhase::SCORING;
+        const int size = board.getSize();
+        deadMask.assign(size * size, 0);
+    }
     return true;
 }
 
 bool Game::isAwaitingScoreConfirmation() const
 {
-    return consecutivePasses == 2;
+    return phase == GamePhase::SCORING;
+}
+
+bool Game::isGameOver() const
+{
+    return phase == GamePhase::GAME_OVER;
+}
+
+GamePhase Game::getPhase() const
+{
+    return phase;
+}
+
+bool Game::toggleDeadStoneGroup(int row, int col)
+{
+    if(phase != GamePhase::SCORING)
+    {
+        return false;
+    }
+
+    if(!board.isValidPosition(row, col) || board.isEmpty(row, col))
+    {
+        return false;
+    }
+
+    std::vector<Board::Position> group;
+    board.getGroupAndLiberties(row, col, group);
+    if(group.empty())
+    {
+        return false;
+    }
+
+    const int size = board.getSize();
+    const uint8_t newState = (deadMask[row * size + col] == 0) ? 1 : 0;
+
+    for (const Board::Position &pos : group)
+    {
+        deadMask[pos.row * size + pos.col] = newState;
+    }
+
+    return true;
+}
+
+bool Game::isMarkedDead(int row, int col) const
+{
+    if(!board.isValidPosition(row, col))
+    {
+        return false;
+    }
+
+    const int size = board.getSize();
+    const int index = row * size + col;
+    if(index < 0 || index >= static_cast<int>(deadMask.size()))
+    {
+        return false;
+    }
+    return deadMask[index] != 0;
+}
+
+const std::vector<uint8_t> &Game::getDeadMask() const
+{
+    return deadMask;
+}
+
+bool Game::resumeFromScoring()
+{
+    if (phase != GamePhase::SCORING)
+    {
+        return false;
+    }
+
+    consecutivePasses = 0;
+    const int size = board.getSize();
+    deadMask.assign(size * size, 0);
+    phase = GamePhase::PLAYING;
+    return true;
+}
+
+bool Game::confirmScore()
+{
+    if (phase != GamePhase::SCORING)
+    {
+        return false;
+    }
+
+    finalScore = board.calculateChineseScore(komi, deadMask);
+    phase = GamePhase::GAME_OVER;
+    return true;
+}
+
+Board::ScoreResult Game::calculateCurrentScore() const
+{
+    if (phase == GamePhase::GAME_OVER)
+    {
+        return finalScore;
+    }
+
+    return board.calculateChineseScore(komi, deadMask);
+}
+
+const Board::ScoreResult &Game::getFinalScore() const
+{
+    return finalScore;
+}
+
+void Game::setKomi(double newKomi)
+{
+    komi = newKomi;
+}
+
+double Game::getKomi() const
+{
+    return komi;
 }
 
 void Game::switchTurn()
@@ -67,7 +199,7 @@ StoneColor Game::getCurrentTurn() const
 
 std::string Game::getCurrentTurnString() const
 {
-    return (currentTurn == StoneColor::BLACK) ? "Black's Turn (Player 2)" : "White's Turn (Player 1)";
+    return (currentTurn == StoneColor::BLACK) ? "Black's Turn (Player 1)" : "White's Turn (Player 2)";
 }
 
 const Board &Game::getBoard() const
