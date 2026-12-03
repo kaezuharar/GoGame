@@ -32,6 +32,11 @@ public:
     bool makeMove(int row, int col);
     bool passTurn();
 
+    bool canUndo() const;
+    bool canRedo() const;
+    bool undo();
+    bool redo();
+
     bool isAwaitingScoreConfirmation() const;
     bool isGameOver() const;
     GamePhase getPhase() const;
@@ -60,6 +65,20 @@ public:
     GameMode getGameMode() const;
 
 private:
+    struct GameSnapshot
+    {
+        Board board;
+        StoneColor currentTurn;
+        GamePhase phase;
+        int moveCount;
+        int consecutivePasses;
+        std::vector<uint8_t> deadMask;
+        Board::ScoreResult finalScore;
+    };
+
+    GameSnapshot captureSnapshot() const;
+    void restoreSnapshot(const GameSnapshot &snapshot);
+
     Board board;
     StoneColor currentTurn;
     GameMode mode;
@@ -69,6 +88,9 @@ private:
     double komi;
     std::vector<uint8_t> deadMask;
     Board::ScoreResult finalScore;
+
+    std::vector<GameSnapshot> undoStack;
+    std::vector<GameSnapshot> redoStack;
 };
 
 #endif
