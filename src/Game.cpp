@@ -1,4 +1,5 @@
 #include "Game.h"
+#include <utility>
 
 Game::Game(int boardSize, GameMode gameMode, double komiValue)
     : board(boardSize), 
@@ -9,6 +10,30 @@ Game::Game(int boardSize, GameMode gameMode, double komiValue)
     komi(komiValue)
 {
     resetGame();
+}
+
+Game::GameSnapshot Game::captureSnapshot() const
+{
+    return GameSnapshot{
+        board,
+        currentTurn,
+        phase,
+        moveCount,
+        consecutivePasses,
+        deadMask,
+        finalScore
+    };
+}
+
+void Game::restoreSnapshot(const GameSnapshot &snapshot)
+{
+    board = snapshot.board;
+    currentTurn = snapshot.currentTurn;
+    phase = snapshot.phase;
+    moveCount = snapshot.moveCount;
+    consecutivePasses = snapshot.consecutivePasses;
+    deadMask = snapshot.deadMask;
+    finalScore = snapshot.finalScore;
 }
 
 void Game::resetGame()
@@ -24,6 +49,9 @@ void Game::resetGame()
 
     finalScore = Board::ScoreResult{};
     finalScore.komi = komi;
+
+    undoStack.clear();
+    redoStack.clear();
 }
 
 bool Game::makeMove(int row, int col)
@@ -33,10 +61,14 @@ bool Game::makeMove(int row, int col)
         return false;
     }
 
+    GameSnapshot before = captureSnapshot();
     if (!board.placeStone(row, col, currentTurn))
     {
         return false;
     }
+
+    undoStack.push_back(std::move(before));
+    redoStack.clear();
 
     ++moveCount;
     consecutivePasses = 0;
@@ -51,6 +83,9 @@ bool Game::passTurn()
         return false;
     }
 
+    undoStack.push_back(captureSnapshot());
+    redoStack.clear();
+
     ++consecutivePasses;
     switchTurn();
 
@@ -60,6 +95,48 @@ bool Game::passTurn()
         const int size = board.getSize();
         deadMask.assign(size * size, 0);
     }
+    return true;
+}
+
+bool Game::canUndo() const
+{
+    return phase != GamePhase::GAME_OVER && !undoStack.empty();
+}
+
+bool Game::canRedo() const
+{
+    return phase != GamePhase::GAME_OVER && !redoStack.empty();
+}
+
+bool Game::undo()
+{
+    if(!canUndo())
+    {
+        return false;
+    }
+
+    redoStack.push_back(captureSnapshot());
+
+    GameSnapshot previous = std::move(undoStack.back());
+    undoStack.pop_back();
+    restoreSnapshot(previous);
+
+    return true;
+}
+
+bool Game::redo()
+{
+    if (!canRedo())
+    {
+        return false;
+    }
+
+    undoStack.push_back(captureSnapshot());
+
+    GameSnapshot next = std::move(redoStack.back());
+    redoStack.pop_back();
+    restoreSnapshot(next);
+
     return true;
 }
 
@@ -139,6 +216,7 @@ bool Game::resumeFromScoring()
     consecutivePasses = 0;
     const int size = board.getSize();
     deadMask.assign(size * size, 0);
+    redoStack.clear();
     phase = GamePhase::PLAYING;
     return true;
 }
@@ -151,6 +229,7 @@ bool Game::confirmScore()
     }
 
     finalScore = board.calculateChineseScore(komi, deadMask);
+    redoStack.clear();
     phase = GamePhase::GAME_OVER;
     return true;
 }
