@@ -173,11 +173,13 @@ int Board::getGroupAndLiberties(int row, int col,
         return 0;
     }
 
-    std::vector<std::vector<bool>> visited(
-        size, std::vector<bool>(size, false));
+    auto idx = [&](int r, int c) -> int
+    {
+        return r * size + c;
+    };
 
-    std::vector<std::vector<bool>> countedLiberties(
-        size, std::vector<bool>(size, false));
+    std::vector<uint8_t> visited(size * size, 0);
+    std::vector<uint8_t> countedLiberties(size * size, 0);
 
     std::queue<Position> pending;
 
@@ -185,7 +187,7 @@ int Board::getGroupAndLiberties(int row, int col,
     int libertyCount = 0;
 
     pending.push({row, col});
-    visited[row][col] = true;
+    visited[idx(row, col)] = true;
 
     while (!pending.empty())
     {
@@ -206,15 +208,15 @@ int Board::getGroupAndLiberties(int row, int col,
 
             if (grid[r][c] == StoneColor::EMPTY)
             {
-                if (!countedLiberties[r][c])
+                if (!countedLiberties[idx(r, c)])
                 {
-                    countedLiberties[r][c] = true;
+                    countedLiberties[idx(r, c)] = true;
                     ++libertyCount;
                 }
             }
-            else if (grid[r][c] == groupColor && !visited[r][c])
+            else if (grid[r][c] == groupColor && !visited[idx(r, c)])
             {
-                visited[r][c] = true;
+                visited[idx(r, c)] = true;
                 pending.push({r, c});
             }
         }
@@ -228,6 +230,116 @@ int Board::countLiberties(int row, int col) const
     std::vector<Position> group;
     return getGroupAndLiberties(row, col, group);
 }
+
+Board::ScoreResult Board::calculateChineseScore(
+    double komi, 
+    const std::vector<uint8_t> &deadMask) const
+{
+    ScoreResult result;
+    result.komi = komi;
+
+    bool hasValidMask = (static_cast<int>(deadMask.size()) == size * size);
+    
+    auto idx = [&](int r, int c) -> int
+    {
+        return r * size + c;
+    };
+
+    auto getEffectiveStone = [&](int r, int c) -> StoneColor
+    {
+        if(hasValidMask && deadMask[idx(r, c)] != 0){
+            return StoneColor::EMPTY;
+        }
+        return grid[r][c];
+    };
+
+    std::vector<uint8_t> visited(size * size, 0);
+
+    for(int r = 0; r < size; r++){
+        for(int c = 0; c < size; c++){
+            StoneColor cell = getEffectiveStone(r, c);
+
+            if(cell == StoneColor::BLACK){
+                result.blackStones++;
+                continue;
+            }
+
+            if(cell == StoneColor::WHITE){
+                result.whiteStones++;
+                continue;
+            }
+
+            if(visited[idx(r, c)] != 0) continue;
+
+            std::queue<Position> pending;
+            pending.push({r, c});
+            visited[idx(r, c)] = 1;
+
+            int regionSize = 0;
+            bool touchesBlack = false;
+            bool touchesWhite = false;
+
+            while(!pending.empty())
+            {
+                Position current = pending.front();
+                pending.pop();
+                ++regionSize;
+                for(int direction = 0; direction < 4; direction++)
+                {
+                    int nr = current.row + dr[direction];
+                    int nc = current.col + dc[direction];
+
+                    if(!isValidPosition(nr, nc)) continue;
+
+                    StoneColor neighbor = getEffectiveStone(nr, nc);
+                    if(neighbor == StoneColor::BLACK)
+                    {
+                        touchesBlack = true;
+                    }
+                    else if(neighbor == StoneColor::WHITE)
+                    {
+                        touchesWhite = true;
+                    }
+                    else if (visited[idx(nr, nc)] == 0)
+                    {
+                        visited[idx(nr, nc)] = 1;
+                        pending.push({nr, nc});
+                    }
+                }
+            }
+            if(touchesBlack && !touchesWhite)
+            {
+                result.blackTerritory += regionSize;
+            }
+            else if (touchesWhite && !touchesBlack)
+            {
+                result.whiteTerritory += regionSize;
+            }
+            else
+            {
+                result.neutralPoints += regionSize;
+            }
+        }
+    }
+
+    result.blackTotal = static_cast<double>(result.blackStones + result.blackTerritory);
+    result.whiteTotal = static_cast<double>(result.whiteStones + result.whiteTerritory) + komi;
+
+    if (result.blackTotal > result.whiteTotal)
+    {
+        result.winner = StoneColor::BLACK;
+    }
+    else if (result.whiteTotal > result.blackTotal)
+    {
+        result.winner = StoneColor::WHITE;
+    }
+    else
+    {
+        result.winner = StoneColor::EMPTY;
+    }
+
+    return result;
+}                                   
 
 void Board::printBoardConsole() const
 {
