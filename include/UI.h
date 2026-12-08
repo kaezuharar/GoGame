@@ -3,6 +3,9 @@
 
 #include "Game.h"
 
+#ifdef ENABLE_SFML_AUDIO
+#include <SFML/Audio.hpp>
+#endif
 #include <SFML/Graphics.hpp>
 
 #include <filesystem>
@@ -14,11 +17,35 @@ enum class ScreenState {
     IN_GAME = 1
 };
 
+enum class ButtonKind {
+    MENU_OPTION = 0,
+    MENU_START = 1,
+    MENU_SECONDARY = 2,
+    GAME_CONTROL = 3
+};
+
+enum class GameEventType {
+    NONE = 0,
+    STONE_PLACED = 1,
+    STONE_CAPTURED = 2,
+    PASSED = 3,
+    GAME_OVER = 4
+};
+
 struct BoardTheme {
     std::string name;
     sf::Color boardFill;
     sf::Color gridLine;
     sf::Color coordText;
+};
+
+struct UIButton {
+    std::string id;
+    std::string label;
+    sf::FloatRect bounds;
+    bool selected = false;
+    bool enabled = true;
+    ButtonKind kind = ButtonKind::GAME_CONTROL;
 };
 
 struct CaptureEffect {
@@ -104,6 +131,9 @@ private:
     sf::Clock frameClock;
     float lastPlaceAnimTimer;
     std::vector<CaptureEffect> captureEffects;
+    bool waitingForAI;
+    bool wasGameOver;
+    bool showVictoryBanner;
 
     int uiBlackCaptures;
     int uiWhiteCaptures;
@@ -116,17 +146,42 @@ private:
     std::string statusMessage;
     bool statusIsWarning;
 
+    std::vector<UIButton> gameButtons;
+    std::vector<UIButton> bannerButtons;
+
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
 
     sf::Font font;
     bool fontLoaded;
 
+    bool soundEnabled;
+    int soundThemeIndex;
+    float masterVolume;
+
+#ifdef ENABLE_SFML_AUDIO
+    sf::SoundBuffer placeBuffer;
+    sf::SoundBuffer captureBuffer;
+    sf::SoundBuffer passBuffer;
+    sf::SoundBuffer gameOverBuffer;
+    bool hasPlaceSound;
+    bool hasCaptureSound;
+    bool hasPassSound;
+    bool hasGameOverSound;
+
+    sf::Sound placeSound;
+    sf::Sound captureSound;
+    sf::Sound passSound;
+    sf::Sound gameOverSound;
+#endif
+
     void detectProjectRoot();
     void initDefaultWindowSize();
     void createOrRecreateWindow();
     void initThemes();
     void loadFontWithFallback();
+    void loadSoundsSafely();
+    void playEventSound(GameEventType ev);
 
     UITrackSnapshot captureUISnapshot() const;
     void restoreUISnapshot(const UITrackSnapshot& snap);
@@ -139,11 +194,16 @@ private:
     std::vector<std::vector<StoneColor>> computeTerritoryMap() const;
     std::string formatBoardCoord(int row, int col) const;
     void recalculateLayout(float newWidth, float newHeight);
+    void buildGameButtons();
+    void buildVictoryBannerButtons();
 
     void processEvents();
     void updateLiveMouseHover();
     void handleMouseMoved(int pixelX, int pixelY);
     void handleMousePressed(int pixelX, int pixelY);
+    void handleInGameClick(const std::string& btnId);
+    void handleBannerClick(const std::string& btnId);
+    void handleUnimplementedButton(const std::string& btnId);
     void handleKeyPressed(sf::Keyboard::Key key);
     void toggleFullscreen();
 
@@ -153,6 +213,7 @@ private:
     void renderInGame();
     void renderBoard();
     void renderSidePanel();
+    void renderVictoryBanner();
 
     void drawStoneToTarget(
         sf::RenderTarget& target,
@@ -167,6 +228,7 @@ private:
         float radius,
         StoneColor color,
         sf::Uint8 alpha = 255);
+    void drawButton(const UIButton& btn);
     void drawCenteredText(
         const std::string& str,
         unsigned int charSize,
@@ -177,6 +239,8 @@ private:
         const std::string& text,
         unsigned int charSize,
         float maxWidth) const;
+
+    std::string getSoundThemeName() const;
 };
 
 #endif // UI_H
