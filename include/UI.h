@@ -21,6 +21,12 @@ struct BoardTheme {
     sf::Color coordText;
 };
 
+struct CaptureEffect {
+    int row = 0;
+    int col = 0;
+    float elapsed = 0.f;
+};
+
 class UI {
 public:
     explicit UI(Game& gameRef);
@@ -57,6 +63,11 @@ private:
         static inline const sf::Color GameBtnDisabledText{100, 90, 80};
     };
 
+    struct UITrackSnapshot {
+        int lastMoveRow = -1;
+        int lastMoveCol = -1;
+    };
+
     Game& game;
     sf::RenderWindow window;
     ScreenState currentScreen;
@@ -83,6 +94,15 @@ private:
     mutable StoneColor cachedHoverTurn;
     mutable bool cachedHoverValid;
 
+    sf::Clock frameClock;
+    float lastPlaceAnimTimer;
+    std::vector<CaptureEffect> captureEffects;
+
+    int uiLastMoveRow;
+    int uiLastMoveCol;
+    std::vector<UITrackSnapshot> uiUndoStack;
+    std::vector<UITrackSnapshot> uiRedoStack;
+
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
 
@@ -95,9 +115,13 @@ private:
     void initThemes();
     void loadFontWithFallback();
 
+    UITrackSnapshot captureUISnapshot() const;
+    void restoreUISnapshot(const UITrackSnapshot& snap);
+    void resetUITracking();
     void invalidateHoverCache();
     bool isStarPoint(int boardSize, int row, int col) const;
     bool canPlacePreview(int row, int col) const;
+    std::vector<std::vector<StoneColor>> computeTerritoryMap() const;
     void recalculateLayout(float newWidth, float newHeight);
 
     void processEvents();

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <queue>
+#include <utility>
 
 UI::UI(Game& gameRef)
     : game(gameRef),
@@ -24,6 +26,9 @@ UI::UI(Game& gameRef)
       cachedHoverMoveCount(-1),
       cachedHoverTurn(StoneColor::EMPTY),
       cachedHoverValid(false),
+      lastPlaceAnimTimer(1.f),
+      uiLastMoveRow(-1),
+      uiLastMoveCol(-1),
       fontLoaded(false) {
 
     initDefaultWindowSize();
@@ -166,6 +171,28 @@ void UI::loadFontWithFallback() {
     }
 }
 
+UI::UITrackSnapshot UI::captureUISnapshot() const {
+    return UITrackSnapshot{
+        uiLastMoveRow,
+        uiLastMoveCol
+    };
+}
+
+void UI::restoreUISnapshot(const UITrackSnapshot& snap) {
+    uiLastMoveRow = snap.lastMoveRow;
+    uiLastMoveCol = snap.lastMoveCol;
+    invalidateHoverCache();
+}
+
+void UI::resetUITracking() {
+    uiLastMoveRow = -1;
+    uiLastMoveCol = -1;
+    uiUndoStack.clear();
+    uiRedoStack.clear();
+    captureEffects.clear();
+    invalidateHoverCache();
+}
+
 void UI::invalidateHoverCache() {
     cachedHoverRow = -2;
     cachedHoverCol = -2;
@@ -222,6 +249,82 @@ bool UI::canPlacePreview(int row, int col) const {
     return cachedHoverValid;
 }
 
+std::vector<std::vector<StoneColor>> UI::computeTerritoryMap() const {
+    const Board& board = game.getBoard();
+    int n = board.getSize();
+    std::vector<std::vector<StoneColor>> territory(
+        n, std::vector<StoneColor>(n, StoneColor::EMPTY));
+
+    if (n <= 0) {
+        return territory;
+    }
+
+    auto getEffectiveStone = [&](int r, int c) -> StoneColor {
+        if (game.isMarkedDead(r, c)) {
+            return StoneColor::EMPTY;
+        }
+        return board.getStone(r, c);
+    };
+
+    std::vector<uint8_t> visited(n * n, 0);
+    const int dr[4] = {-1, 1, 0, 0};
+    const int dc[4] = {0, 0, -1, 1};
+
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (getEffectiveStone(r, c) != StoneColor::EMPTY || visited[r * n + c] != 0) {
+                continue;
+            }
+
+            std::queue<Board::Position> pending;
+            std::vector<Board::Position> region;
+            pending.push({r, c});
+            visited[r * n + c] = 1;
+
+            bool touchesBlack = false;
+            bool touchesWhite = false;
+
+            while (!pending.empty()) {
+                Board::Position cur = pending.front();
+                pending.pop();
+                region.push_back(cur);
+
+                for (int dir = 0; dir < 4; ++dir) {
+                    int nr = cur.row + dr[dir];
+                    int nc = cur.col + dc[dir];
+                    if (!board.isValidPosition(nr, nc)) {
+                        continue;
+                    }
+                    StoneColor neighbor = getEffectiveStone(nr, nc);
+                    if (neighbor == StoneColor::BLACK) {
+                        touchesBlack = true;
+                    } else if (neighbor == StoneColor::WHITE) {
+                        touchesWhite = true;
+                    } else if (visited[nr * n + nc] == 0) {
+                        visited[nr * n + nc] = 1;
+                        pending.push({nr, nc});
+                    }
+                }
+            }
+
+            StoneColor owner = StoneColor::EMPTY;
+            if (touchesBlack && !touchesWhite) {
+                owner = StoneColor::BLACK;
+            } else if (touchesWhite && !touchesBlack) {
+                owner = StoneColor::WHITE;
+            }
+
+            if (owner != StoneColor::EMPTY) {
+                for (const Board::Position& pos : region) {
+                    territory[pos.row][pos.col] = owner;
+                }
+            }
+        }
+    }
+
+    return territory;
+}
+
 void UI::recalculateLayout(float newWidth, float newHeight) {
     viewWidth = std::max(640.f, newWidth);
     viewHeight = std::max(520.f, newHeight);
@@ -244,7 +347,20 @@ void UI::recalculateLayout(float newWidth, float newHeight) {
 }
 
 void UI::run() {
+    frameClock.restart();
+
     while (window.isOpen()) {
+        float dt = frameClock.restart().asSeconds();
+        lastPlaceAnimTimer = std::min(1.f, lastPlaceAnimTimer + dt * 7.5f);
+
+        for (auto& fx : captureEffects) {
+            fx.elapsed += dt;
+        }
+        captureEffects.erase(
+            std::remove_if(captureEffects.begin(), captureEffects.end(),
+                           [](const CaptureEffect& fx) { return fx.elapsed > 0.45f; }),
+            captureEffects.end());
+
         processEvents();
         render();
     }
@@ -297,6 +413,67 @@ void UI::toggleFullscreen() {
 void UI::handleKeyPressed(sf::Keyboard::Key key) {
     if (key == sf::Keyboard::F11) {
         toggleFullscreen();
+        return;
+    }
+
+    if (currentScreen == ScreenState::IN_GAME) {
+        if (key == sf::Keyboard::Escape) {
+            window.close();
+            return;
+        }
+        if (key == sf::Keyboard::Enter && game.isAwaitingScoreConfirmation()) {
+            if (game.confirmScore()) {
+                uiRedoStack.clear();
+            }
+            return;
+        }
+        if (key == sf::Keyboard::Space && game.isAwaitingScoreConfirmation()) {
+            if (game.resumeFromScoring()) {
+                uiRedoStack.clear();
+                invalidateHoverCache();
+            }
+            return;
+        }
+        if (key == sf::Keyboard::P && !game.isGameOver()) {
+            if (game.isAwaitingScoreConfirmation()) {
+                if (game.confirmScore()) {
+                    uiRedoStack.clear();
+                }
+            } else {
+                UITrackSnapshot beforeUI = captureUISnapshot();
+                if (game.passTurn()) {
+                    uiUndoStack.push_back(std::move(beforeUI));
+                    uiRedoStack.clear();
+                    uiLastMoveRow = -1;
+                    uiLastMoveCol = -1;
+                    invalidateHoverCache();
+                }
+            }
+        } else if (key == sf::Keyboard::Z) {
+            UITrackSnapshot currentUI = captureUISnapshot();
+            if (game.undo()) {
+                uiRedoStack.push_back(std::move(currentUI));
+                if (!uiUndoStack.empty()) {
+                    restoreUISnapshot(uiUndoStack.back());
+                    uiUndoStack.pop_back();
+                }
+                captureEffects.clear();
+            }
+        } else if (key == sf::Keyboard::Y) {
+            UITrackSnapshot currentUI = captureUISnapshot();
+            if (game.redo()) {
+                uiUndoStack.push_back(std::move(currentUI));
+                if (!uiRedoStack.empty()) {
+                    restoreUISnapshot(uiRedoStack.back());
+                    uiRedoStack.pop_back();
+                }
+            }
+        } else if (key == sf::Keyboard::R) {
+            game.resetGame();
+            resetUITracking();
+        } else if (key == sf::Keyboard::T) {
+            currentThemeIndex = (currentThemeIndex + 1) % static_cast<int>(themes.size());
+        }
     }
 }
 
@@ -321,11 +498,54 @@ void UI::handleMouseMoved(int pixelX, int pixelY) {
 void UI::handleMousePressed(int pixelX, int pixelY) {
     mouseWorldPos = window.mapPixelToCoords(sf::Vector2i(pixelX, pixelY));
 
-    if (currentScreen == ScreenState::IN_GAME && game.getPhase() == GamePhase::PLAYING) {
+    if (currentScreen != ScreenState::IN_GAME) {
+        return;
+    }
+
+    if (game.isAwaitingScoreConfirmation()) {
         int r = -1;
         int c = -1;
         if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
+            game.toggleDeadStoneGroup(r, c);
+        }
+        return;
+    }
+
+    if (game.getPhase() == GamePhase::PLAYING) {
+        int r = -1;
+        int c = -1;
+        if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
+            const Board& boardRef = game.getBoard();
+            int n = boardRef.getSize();
+            StoneColor mover = game.getCurrentTurn();
+            StoneColor opponent = (mover == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
+
+            std::vector<StoneColor> prevStones(n * n, StoneColor::EMPTY);
+            for (int rr = 0; rr < n; ++rr) {
+                for (int cc = 0; cc < n; ++cc) {
+                    prevStones[rr * n + cc] = boardRef.getStone(rr, cc);
+                }
+            }
+
+            UITrackSnapshot beforeUI = captureUISnapshot();
+
             if (game.makeMove(r, c)) {
+                uiUndoStack.push_back(std::move(beforeUI));
+                uiRedoStack.clear();
+
+                const Board& afterBoard = game.getBoard();
+                for (int rr = 0; rr < n; ++rr) {
+                    for (int cc = 0; cc < n; ++cc) {
+                        if (prevStones[rr * n + cc] == opponent &&
+                            afterBoard.getStone(rr, cc) == StoneColor::EMPTY) {
+                            captureEffects.push_back({rr, cc, 0.f});
+                        }
+                    }
+                }
+
+                uiLastMoveRow = r;
+                uiLastMoveCol = c;
+                lastPlaceAnimTimer = 0.f;
                 invalidateHoverCache();
             }
         }
@@ -448,6 +668,19 @@ void UI::renderBoard() {
         }
     }
 
+    for (const auto& fx : captureEffects) {
+        float progress = std::clamp(fx.elapsed / 0.45f, 0.f, 1.f);
+        float rad = cellSize * (0.18f + 0.24f * progress);
+        sf::Uint8 alpha = static_cast<sf::Uint8>((1.f - progress) * 110.f);
+        sf::CircleShape pulse(rad, 24);
+        pulse.setOrigin(rad, rad);
+        pulse.setPosition(
+            boardOriginX + static_cast<float>(fx.col) * cellSize,
+            boardOriginY + static_cast<float>(fx.row) * cellSize);
+        pulse.setFillColor(sf::Color(195, 48, 28, alpha));
+        window.draw(pulse);
+    }
+
     if (phase == GamePhase::PLAYING && board.isValidPosition(hoverRow, hoverCol)) {
         if (board.isEmpty(hoverRow, hoverCol)) {
             float hx = boardOriginX + static_cast<float>(hoverCol) * cellSize;
@@ -467,6 +700,24 @@ void UI::renderBoard() {
     }
 
     float baseStoneRadius = cellSize * 0.455f;
+
+    if (phase == GamePhase::SCORING &&
+        board.isValidPosition(hoverRow, hoverCol) && !board.isEmpty(hoverRow, hoverCol)) {
+        std::vector<Board::Position> hoveredGroup;
+        board.getGroupAndLiberties(hoverRow, hoverCol, hoveredGroup);
+        for (const Board::Position& pos : hoveredGroup) {
+            float gx = boardOriginX + static_cast<float>(pos.col) * cellSize;
+            float gy = boardOriginY + static_cast<float>(pos.row) * cellSize;
+            sf::CircleShape hl(baseStoneRadius + 3.f, 28);
+            hl.setOrigin(baseStoneRadius + 3.f, baseStoneRadius + 3.f);
+            hl.setPosition(gx, gy);
+            hl.setFillColor(sf::Color(230, 185, 90, 130));
+            window.draw(hl);
+        }
+    }
+
+    bool showDeadOverlay = (phase == GamePhase::SCORING || phase == GamePhase::GAME_OVER);
+
     for (int r = 0; r < n; ++r) {
         for (int c = 0; c < n; ++c) {
             StoneColor cell = board.getStone(r, c);
@@ -475,7 +726,69 @@ void UI::renderBoard() {
             }
             float cx = boardOriginX + static_cast<float>(c) * cellSize;
             float cy = boardOriginY + static_cast<float>(r) * cellSize;
-            drawStone(cx, cy, baseStoneRadius, cell, 255);
+
+            bool isDeadStone = showDeadOverlay && game.isMarkedDead(r, c);
+            if (isDeadStone) {
+                drawStone(cx, cy, baseStoneRadius * 0.92f, cell, 105);
+
+                float xLen = baseStoneRadius * 1.15f;
+                float xThick = std::max(2.0f, cellSize * 0.08f);
+                for (float angle : {45.f, -45.f}) {
+                    sf::RectangleShape bar(sf::Vector2f(xLen, xThick));
+                    bar.setOrigin(xLen * 0.5f, xThick * 0.5f);
+                    bar.setPosition(cx, cy);
+                    bar.setRotation(angle);
+                    bar.setFillColor(sf::Color(215, 46, 36, 235));
+                    window.draw(bar);
+                }
+            } else {
+                float radius = baseStoneRadius;
+                if (r == uiLastMoveRow && c == uiLastMoveCol && lastPlaceAnimTimer < 1.f) {
+                    float scale = 0.78f + 0.22f * lastPlaceAnimTimer;
+                    radius *= scale;
+                }
+                drawStone(cx, cy, radius, cell, 255);
+            }
+        }
+    }
+
+    if (board.isValidPosition(uiLastMoveRow, uiLastMoveCol) &&
+        !board.isEmpty(uiLastMoveRow, uiLastMoveCol) &&
+        !(showDeadOverlay && game.isMarkedDead(uiLastMoveRow, uiLastMoveCol))) {
+        StoneColor lastColor = board.getStone(uiLastMoveRow, uiLastMoveCol);
+        float lx = boardOriginX + static_cast<float>(uiLastMoveCol) * cellSize;
+        float ly = boardOriginY + static_cast<float>(uiLastMoveRow) * cellSize;
+
+        sf::Color markerColor = (lastColor == StoneColor::BLACK) ? WoodPalette::GoldAccent : sf::Color(205, 42, 30);
+        float dotR = std::max(2.5f, cellSize * 0.115f);
+        sf::CircleShape centerDot(dotR, 20);
+        centerDot.setOrigin(dotR, dotR);
+        centerDot.setPosition(lx, ly);
+        centerDot.setFillColor(markerColor);
+        window.draw(centerDot);
+    }
+
+    if (showDeadOverlay) {
+        std::vector<std::vector<StoneColor>> territoryMap = computeTerritoryMap();
+        float sqSize = std::max(5.f, std::round(cellSize * 0.25f));
+        for (int r = 0; r < n; ++r) {
+            for (int c = 0; c < n; ++c) {
+                StoneColor owner = territoryMap[r][c];
+                if (owner == StoneColor::EMPTY || !board.isEmpty(r, c)) {
+                    continue;
+                }
+                sf::RectangleShape terrSq(sf::Vector2f(sqSize, sqSize));
+                terrSq.setOrigin(sqSize * 0.5f, sqSize * 0.5f);
+                terrSq.setPosition(
+                    boardOriginX + static_cast<float>(c) * cellSize,
+                    boardOriginY + static_cast<float>(r) * cellSize);
+                if (owner == StoneColor::BLACK) {
+                    terrSq.setFillColor(sf::Color(24, 16, 8, 225));
+                } else {
+                    terrSq.setFillColor(sf::Color(248, 244, 234, 235));
+                }
+                window.draw(terrSq);
+            }
         }
     }
 }
