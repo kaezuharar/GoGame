@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
 #include <queue>
+#include <sstream>
 #include <utility>
 
 UI::UI(Game& gameRef)
@@ -29,6 +31,8 @@ UI::UI(Game& gameRef)
       cachedHoverTurn(StoneColor::EMPTY),
       cachedHoverValid(false),
       lastPlaceAnimTimer(1.f),
+      uiBlackCaptures(0),
+      uiWhiteCaptures(0),
       uiLastMoveRow(-1),
       uiLastMoveCol(-1),
       uiConsecutivePasses(0),
@@ -176,6 +180,8 @@ void UI::loadFontWithFallback() {
 
 UI::UITrackSnapshot UI::captureUISnapshot() const {
     return UITrackSnapshot{
+        uiBlackCaptures,
+        uiWhiteCaptures,
         uiLastMoveRow,
         uiLastMoveCol,
         uiConsecutivePasses
@@ -183,6 +189,8 @@ UI::UITrackSnapshot UI::captureUISnapshot() const {
 }
 
 void UI::restoreUISnapshot(const UITrackSnapshot& snap) {
+    uiBlackCaptures = snap.blackCaptures;
+    uiWhiteCaptures = snap.whiteCaptures;
     uiLastMoveRow = snap.lastMoveRow;
     uiLastMoveCol = snap.lastMoveCol;
     uiConsecutivePasses = snap.consecutivePasses;
@@ -190,6 +198,8 @@ void UI::restoreUISnapshot(const UITrackSnapshot& snap) {
 }
 
 void UI::resetUITracking() {
+    uiBlackCaptures = 0;
+    uiWhiteCaptures = 0;
     uiLastMoveRow = -1;
     uiLastMoveCol = -1;
     uiConsecutivePasses = 0;
@@ -547,14 +557,22 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
                 uiUndoStack.push_back(std::move(beforeUI));
                 uiRedoStack.clear();
 
+                int capturedNow = 0;
                 const Board& afterBoard = game.getBoard();
                 for (int rr = 0; rr < n; ++rr) {
                     for (int cc = 0; cc < n; ++cc) {
                         if (prevStones[rr * n + cc] == opponent &&
                             afterBoard.getStone(rr, cc) == StoneColor::EMPTY) {
                             captureEffects.push_back({rr, cc, 0.f});
+                            ++capturedNow;
                         }
                     }
+                }
+
+                if (mover == StoneColor::BLACK) {
+                    uiBlackCaptures += capturedNow;
+                } else {
+                    uiWhiteCaptures += capturedNow;
                 }
 
                 uiLastMoveRow = r;
@@ -892,7 +910,33 @@ void UI::renderSidePanel() {
         t2.setPosition(textLeft, std::round(curY + 31.f * uiScale));
         window.draw(t2);
     }
-    (void)cardGap;
+    curY += turnCardH + cardGap;
+
+    float capCardH = std::round(58.f * uiScale);
+    sf::RectangleShape capCard(sf::Vector2f(innerW, capCardH));
+    capCard.setPosition(x0, curY);
+    capCard.setFillColor(WoodPalette::InfoCardBg);
+    window.draw(capCard);
+
+    float halfCard = innerW * 0.5f;
+    float smallStoneR = std::round(10.f * uiScale);
+    drawStone(x0 + std::round(20.f * uiScale), curY + capCardH * 0.5f, smallStoneR + 0.5f, StoneColor::BLACK);
+    drawStone(x0 + halfCard + std::round(18.f * uiScale), curY + capCardH * 0.5f, smallStoneR - 0.5f, StoneColor::WHITE);
+
+    if (fontLoaded) {
+        unsigned int capSz = static_cast<unsigned int>(std::round(13.f * uiScale));
+        sf::Text bCap("Black Captures: " + std::to_string(uiBlackCaptures), font, capSz);
+        bCap.setFillColor(WoodPalette::GameBtnText);
+        bCap.setPosition(std::round(x0 + 36.f * uiScale), std::round(curY + 10.f * uiScale));
+        window.draw(bCap);
+
+        std::ostringstream komiOss;
+        komiOss << std::fixed << std::setprecision(1) << game.getKomi();
+        sf::Text wCap("White Captures: " + std::to_string(uiWhiteCaptures) + "\nKomi: +" + komiOss.str(), font, capSz);
+        wCap.setFillColor(WoodPalette::GameBtnText);
+        wCap.setPosition(std::round(x0 + halfCard + 34.f * uiScale), std::round(curY + 10.f * uiScale));
+        window.draw(wCap);
+    }
 }
 
 void UI::drawStoneToTarget(

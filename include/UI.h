@@ -64,6 +64,8 @@ private:
     };
 
     struct UITrackSnapshot {
+        int blackCaptures = 0;
+        int whiteCaptures = 0;
         int lastMoveRow = -1;
         int lastMoveCol = -1;
         int consecutivePasses = 0;
@@ -101,6 +103,8 @@ private:
     float lastPlaceAnimTimer;
     std::vector<CaptureEffect> captureEffects;
 
+    int uiBlackCaptures;
+    int uiWhiteCaptures;
     int uiLastMoveRow;
     int uiLastMoveCol;
     int uiConsecutivePasses;
