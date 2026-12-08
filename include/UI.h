@@ -69,6 +69,7 @@ private:
         int lastMoveRow = -1;
         int lastMoveCol = -1;
         int consecutivePasses = 0;
+        std::vector<std::string> moveHistory;
     };
 
     Game& game;
@@ -86,6 +87,7 @@ private:
     float boardOriginX;
     float boardOriginY;
     float cellSize;
+    sf::FloatRect statusBoxBounds;
 
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
@@ -108,8 +110,11 @@ private:
     int uiLastMoveRow;
     int uiLastMoveCol;
     int uiConsecutivePasses;
+    std::vector<std::string> uiMoveHistory;
     std::vector<UITrackSnapshot> uiUndoStack;
     std::vector<UITrackSnapshot> uiRedoStack;
+    std::string statusMessage;
+    bool statusIsWarning;
 
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
@@ -127,9 +132,12 @@ private:
     void restoreUISnapshot(const UITrackSnapshot& snap);
     void resetUITracking();
     void invalidateHoverCache();
+    void setStatusMessage(const std::string& msg, bool isWarning = false);
     bool isStarPoint(int boardSize, int row, int col) const;
     bool canPlacePreview(int row, int col) const;
+    void countMarkedDeadStones(int& outBlackDead, int& outWhiteDead) const;
     std::vector<std::vector<StoneColor>> computeTerritoryMap() const;
+    std::string formatBoardCoord(int row, int col) const;
     void recalculateLayout(float newWidth, float newHeight);
 
     void processEvents();
@@ -165,6 +173,10 @@ private:
         const sf::FloatRect& box,
         const sf::Color& color,
         bool bold = false);
+    std::vector<std::string> wrapTextToWidth(
+        const std::string& text,
+        unsigned int charSize,
+        float maxWidth) const;
 };
 
 #endif // UI_H

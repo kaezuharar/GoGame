@@ -21,6 +21,7 @@ UI::UI(Game& gameRef)
       boardOriginX(80.f),
       boardOriginY(80.f),
       cellSize(34.f),
+      statusBoxBounds(0.f, 0.f, 0.f, 0.f),
       currentThemeIndex(0),
       mouseWorldPos(-1000.f, -1000.f),
       hoverRow(-1),
@@ -36,6 +37,8 @@ UI::UI(Game& gameRef)
       uiLastMoveRow(-1),
       uiLastMoveCol(-1),
       uiConsecutivePasses(0),
+      statusMessage(gameRef.getCurrentTurnString()),
+      statusIsWarning(false),
       fontLoaded(false) {
 
     initDefaultWindowSize();
@@ -184,7 +187,8 @@ UI::UITrackSnapshot UI::captureUISnapshot() const {
         uiWhiteCaptures,
         uiLastMoveRow,
         uiLastMoveCol,
-        uiConsecutivePasses
+        uiConsecutivePasses,
+        uiMoveHistory
     };
 }
 
@@ -194,6 +198,7 @@ void UI::restoreUISnapshot(const UITrackSnapshot& snap) {
     uiLastMoveRow = snap.lastMoveRow;
     uiLastMoveCol = snap.lastMoveCol;
     uiConsecutivePasses = snap.consecutivePasses;
+    uiMoveHistory = snap.moveHistory;
     invalidateHoverCache();
 }
 
@@ -203,6 +208,7 @@ void UI::resetUITracking() {
     uiLastMoveRow = -1;
     uiLastMoveCol = -1;
     uiConsecutivePasses = 0;
+    uiMoveHistory.clear();
     uiUndoStack.clear();
     uiRedoStack.clear();
     captureEffects.clear();
@@ -215,6 +221,11 @@ void UI::invalidateHoverCache() {
     cachedHoverMoveCount = -1;
     cachedHoverTurn = StoneColor::EMPTY;
     cachedHoverValid = false;
+}
+
+void UI::setStatusMessage(const std::string& msg, bool isWarning) {
+    statusMessage = msg;
+    statusIsWarning = isWarning;
 }
 
 bool UI::isStarPoint(int boardSize, int row, int col) const {
@@ -263,6 +274,25 @@ bool UI::canPlacePreview(int row, int col) const {
     cachedHoverMoveCount = moveCnt;
     cachedHoverTurn = turn;
     return cachedHoverValid;
+}
+
+void UI::countMarkedDeadStones(int& outBlackDead, int& outWhiteDead) const {
+    outBlackDead = 0;
+    outWhiteDead = 0;
+    const Board& board = game.getBoard();
+    int n = board.getSize();
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (game.isMarkedDead(r, c)) {
+                StoneColor st = board.getStone(r, c);
+                if (st == StoneColor::BLACK) {
+                    ++outBlackDead;
+                } else if (st == StoneColor::WHITE) {
+                    ++outWhiteDead;
+                }
+            }
+        }
+    }
 }
 
 std::vector<std::vector<StoneColor>> UI::computeTerritoryMap() const {
@@ -339,6 +369,15 @@ std::vector<std::vector<StoneColor>> UI::computeTerritoryMap() const {
     }
 
     return territory;
+}
+
+std::string UI::formatBoardCoord(int row, int col) const {
+    const std::string colLetters = "ABCDEFGHJKLMNOPQRST";
+    int n = game.getBoard().getSize();
+    char colChar = (col >= 0 && col < static_cast<int>(colLetters.size()))
+                       ? colLetters[static_cast<std::size_t>(col)]
+                       : '?';
+    return std::string(1, colChar) + std::to_string(n - row);
 }
 
 void UI::recalculateLayout(float newWidth, float newHeight) {
@@ -454,6 +493,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                 uiConsecutivePasses = 0;
                 uiRedoStack.clear();
                 invalidateHoverCache();
+                setStatusMessage("Resumed playing from scoring. " + game.getCurrentTurnString(), false);
             }
             return;
         }
@@ -463,6 +503,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                     uiRedoStack.clear();
                 }
             } else {
+                StoneColor passer = game.getCurrentTurn();
                 UITrackSnapshot beforeUI = captureUISnapshot();
                 if (game.passTurn()) {
                     uiUndoStack.push_back(std::move(beforeUI));
@@ -471,6 +512,15 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                     uiLastMoveRow = -1;
                     uiLastMoveCol = -1;
                     invalidateHoverCache();
+
+                    std::string passWho = (passer == StoneColor::BLACK) ? "Black" : "White";
+                    uiMoveHistory.push_back("Pass (" + passWho + ")");
+                    if (game.isAwaitingScoreConfirmation()) {
+                        setStatusMessage("Both players passed (2/2). Click stones to mark Dead/Alive, then press Enter.", false);
+                    } else {
+                        setStatusMessage(passWho + " passed (" + std::to_string(uiConsecutivePasses) +
+                                         "/2). " + game.getCurrentTurnString(), false);
+                    }
                 }
             }
         } else if (key == sf::Keyboard::Z) {
@@ -482,6 +532,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                     uiUndoStack.pop_back();
                 }
                 captureEffects.clear();
+                setStatusMessage("Undid last action. " + game.getCurrentTurnString(), false);
             }
         } else if (key == sf::Keyboard::Y) {
             UITrackSnapshot currentUI = captureUISnapshot();
@@ -491,12 +542,19 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                     restoreUISnapshot(uiRedoStack.back());
                     uiRedoStack.pop_back();
                 }
+                if (game.isAwaitingScoreConfirmation()) {
+                    setStatusMessage("Both players passed (2/2). Click stones to mark Dead/Alive, then press Enter.", false);
+                } else {
+                    setStatusMessage("Redid action. " + game.getCurrentTurnString(), false);
+                }
             }
         } else if (key == sf::Keyboard::R) {
             game.resetGame();
             resetUITracking();
+            setStatusMessage("Board reset. " + game.getCurrentTurnString(), false);
         } else if (key == sf::Keyboard::T) {
             currentThemeIndex = (currentThemeIndex + 1) % static_cast<int>(themes.size());
+            setStatusMessage("Board theme changed to: " + themes[currentThemeIndex].name, false);
         }
     }
 }
@@ -530,7 +588,9 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
         int r = -1;
         int c = -1;
         if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
-            game.toggleDeadStoneGroup(r, c);
+            if (game.toggleDeadStoneGroup(r, c)) {
+                setStatusMessage("Toggled Dead/Alive stone group. Press Enter to confirm score.", false);
+            }
         }
         return;
     }
@@ -580,6 +640,27 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
                 uiConsecutivePasses = 0;
                 lastPlaceAnimTimer = 0.f;
                 invalidateHoverCache();
+
+                std::string moveEntry = "#" + std::to_string(game.getMoveCount()) + " " +
+                                        ((mover == StoneColor::BLACK) ? "Black " : "White ") +
+                                        formatBoardCoord(r, c);
+                if (capturedNow > 0) {
+                    moveEntry += " (+" + std::to_string(capturedNow) + ")";
+                }
+                uiMoveHistory.push_back(moveEntry);
+
+                if (capturedNow > 0) {
+                    setStatusMessage("Captured " + std::to_string(capturedNow) +
+                                     " stone(s)! " + game.getCurrentTurnString(), false);
+                } else {
+                    setStatusMessage(game.getCurrentTurnString(), false);
+                }
+            } else {
+                if (!game.getBoard().isEmpty(r, c)) {
+                    setStatusMessage("Invalid move: Intersection is already occupied.", true);
+                } else {
+                    setStatusMessage("Invalid move: Violates Suicide or SuperKo rule.", true);
+                }
             }
         }
     }
@@ -937,6 +1018,132 @@ void UI::renderSidePanel() {
         wCap.setPosition(std::round(x0 + halfCard + 34.f * uiScale), std::round(curY + 10.f * uiScale));
         window.draw(wCap);
     }
+    curY += capCardH + cardGap;
+
+    float buttonsTopY = viewHeight - 220.f * uiScale;
+    float infoBoxH = std::max(72.f, buttonsTopY - curY - cardGap);
+    statusBoxBounds = sf::FloatRect(x0, curY, innerW, infoBoxH);
+
+    sf::RectangleShape statusBox(sf::Vector2f(innerW, infoBoxH));
+    statusBox.setPosition(x0, curY);
+    statusBox.setFillColor(WoodPalette::InfoCardBg);
+    window.draw(statusBox);
+
+    if (fontLoaded) {
+        float textPadX = std::round(10.f * uiScale);
+        float textY = curY + std::round(8.f * uiScale);
+        unsigned int bodySz = static_cast<unsigned int>(std::round(13.f * uiScale));
+        unsigned int smallSz = static_cast<unsigned int>(std::round(12.f * uiScale));
+        float lineStep = std::round(17.5f * uiScale);
+
+        if (phase == GamePhase::SCORING || phase == GamePhase::GAME_OVER) {
+            const Board::ScoreResult sc = (phase == GamePhase::GAME_OVER)
+                                              ? game.getFinalScore()
+                                              : game.calculateCurrentScore();
+            int blackDead = 0;
+            int whiteDead = 0;
+            countMarkedDeadStones(blackDead, whiteDead);
+
+            std::ostringstream bLine, wLine, deadLine, winLine;
+            bLine << std::fixed << std::setprecision(1)
+                  << "Black: " << sc.blackStones << " live + " << sc.blackTerritory
+                  << " terr = " << sc.blackTotal;
+            wLine << std::fixed << std::setprecision(1)
+                  << "White: " << sc.whiteStones << " + " << sc.whiteTerritory
+                  << " + " << sc.komi << " = " << sc.whiteTotal;
+            deadLine << "Dead removed: B " << blackDead
+                     << "  |  W " << whiteDead;
+
+            double margin = std::abs(sc.blackTotal - sc.whiteTotal);
+            if (sc.winner == StoneColor::BLACK) {
+                winLine << std::fixed << std::setprecision(1)
+                        << ((phase == GamePhase::GAME_OVER) ? ">> BLACK WINS +" : ">> BLACK LEADS +")
+                        << margin << " pts <<";
+            } else if (sc.winner == StoneColor::WHITE) {
+                winLine << std::fixed << std::setprecision(1)
+                        << ((phase == GamePhase::GAME_OVER) ? ">> WHITE WINS +" : ">> WHITE LEADS +")
+                        << margin << " pts <<";
+            } else {
+                winLine << ">> TIED SCORE <<";
+            }
+
+            std::string footerNote = statusIsWarning
+                                         ? statusMessage
+                                         : ((phase == GamePhase::SCORING)
+                                                ? "(Click stone: Dead/Alive | Enter: Confirm)"
+                                                : "(Press R to Reset)");
+
+            std::vector<std::string> scoreLines = {
+                (phase == GamePhase::GAME_OVER) ? "CHINESE RULES FINAL SCORE" : "SCORING - MARK DEAD STONES",
+                bLine.str(),
+                wLine.str(),
+                deadLine.str(),
+                winLine.str(),
+                footerNote
+            };
+
+            for (std::size_t i = 0; i < scoreLines.size(); ++i) {
+                if (textY + lineStep > curY + infoBoxH) break;
+                bool isEmph = (i == 0 || i == 4);
+                sf::Text lineTxt(scoreLines[i], font, isEmph ? bodySz : smallSz);
+                if (isEmph) lineTxt.setStyle(sf::Text::Bold);
+                if (i == 0 || i == 4) {
+                    lineTxt.setFillColor(WoodPalette::GoldAccent);
+                } else if (i == 5) {
+                    lineTxt.setFillColor(statusIsWarning ? sf::Color(245, 148, 112) : sf::Color(200, 170, 118));
+                } else {
+                    lineTxt.setFillColor(WoodPalette::GameBtnText);
+                }
+                lineTxt.setPosition(std::round(x0 + textPadX), std::round(textY));
+                window.draw(lineTxt);
+                textY += lineStep;
+            }
+        } else {
+            std::vector<std::string> wrapped = wrapTextToWidth(statusMessage, bodySz, innerW - 2.f * textPadX);
+            for (const auto& ln : wrapped) {
+                if (textY + lineStep > curY + infoBoxH) break;
+                sf::Text lineTxt(ln, font, bodySz);
+                lineTxt.setFillColor(
+                    statusIsWarning ? sf::Color(245, 148, 112) : WoodPalette::GameBtnText);
+                lineTxt.setPosition(std::round(x0 + textPadX), std::round(textY));
+                window.draw(lineTxt);
+                textY += lineStep;
+            }
+
+            if (!uiMoveHistory.empty() && textY + lineStep * 1.5f < curY + infoBoxH) {
+                textY += std::round(6.f * uiScale);
+                sf::Text hTitle("Recent moves:", font, smallSz);
+                hTitle.setStyle(sf::Text::Bold);
+                hTitle.setFillColor(WoodPalette::GoldAccent);
+                hTitle.setPosition(std::round(x0 + textPadX), std::round(textY));
+                window.draw(hTitle);
+                textY += std::round(16.f * uiScale);
+
+                float itemStep = std::round(15.5f * uiScale);
+                int maxItems = std::max(1, static_cast<int>((curY + infoBoxH - textY - 4.f) / itemStep));
+                int startIdx = std::max(0, static_cast<int>(uiMoveHistory.size()) - maxItems);
+                for (int i = startIdx; i < static_cast<int>(uiMoveHistory.size()); ++i) {
+                    sf::Text hItem(uiMoveHistory[static_cast<std::size_t>(i)], font, smallSz);
+                    hItem.setFillColor(WoodPalette::MenuOptText);
+                    hItem.setPosition(std::round(x0 + textPadX + 2.f), std::round(textY));
+                    window.draw(hItem);
+                    textY += itemStep;
+                }
+            }
+        }
+    }
+
+    unsigned int hintSz = static_cast<unsigned int>(std::clamp(11.f * uiScale, 11.f, 18.f));
+    float hintBoxH = std::round(22.f * uiScale);
+    std::string footerHint = game.isAwaitingScoreConfirmation()
+                                 ? "Enter: Confirm Score | Space: Resume | Z: Undo"
+                                 : "F11: Fullscreen | P: Pass | Z/Y: Undo/Redo";
+    drawCenteredText(
+        footerHint,
+        hintSz,
+        {x0, viewHeight - hintBoxH - 4.f, innerW, hintBoxH},
+        sf::Color(168, 145, 115),
+        false);
 }
 
 void UI::drawStoneToTarget(
@@ -993,4 +1200,34 @@ void UI::drawCenteredText(
     float ty = box.top + (box.height - local.height) * 0.5f - local.top;
     text.setPosition(std::round(tx), std::round(ty));
     window.draw(text);
+}
+
+std::vector<std::string> UI::wrapTextToWidth(
+    const std::string& text,
+    unsigned int charSize,
+    float maxWidth) const {
+
+    std::vector<std::string> lines;
+    if (!fontLoaded || text.empty()) {
+        return lines;
+    }
+
+    std::istringstream wordsStream(text);
+    std::string word;
+    std::string currentLine;
+
+    while (wordsStream >> word) {
+        std::string candidate = currentLine.empty() ? word : (currentLine + " " + word);
+        sf::Text measure(candidate, font, charSize);
+        if (measure.getLocalBounds().width <= maxWidth || currentLine.empty()) {
+            currentLine = candidate;
+        } else {
+            lines.push_back(currentLine);
+            currentLine = word;
+        }
+    }
+    if (!currentLine.empty()) {
+        lines.push_back(currentLine);
+    }
+    return lines;
 }
