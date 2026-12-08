@@ -66,6 +66,7 @@ private:
     struct UITrackSnapshot {
         int lastMoveRow = -1;
         int lastMoveCol = -1;
+        int consecutivePasses = 0;
     };
 
     Game& game;
@@ -78,6 +79,8 @@ private:
     float viewWidth;
     float viewHeight;
 
+    float panelX;
+    float panelWidth;
     float boardOriginX;
     float boardOriginY;
     float cellSize;
@@ -100,6 +103,7 @@ private:
 
     int uiLastMoveRow;
     int uiLastMoveCol;
+    int uiConsecutivePasses;
     std::vector<UITrackSnapshot> uiUndoStack;
     std::vector<UITrackSnapshot> uiRedoStack;
 
@@ -136,6 +140,7 @@ private:
     void render();
     void renderInGame();
     void renderBoard();
+    void renderSidePanel();
 
     void drawStoneToTarget(
         sf::RenderTarget& target,

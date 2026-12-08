@@ -14,6 +14,8 @@ UI::UI(Game& gameRef)
       windowedHeight(800),
       viewWidth(1160.f),
       viewHeight(800.f),
+      panelX(820.f),
+      panelWidth(340.f),
       boardOriginX(80.f),
       boardOriginY(80.f),
       cellSize(34.f),
@@ -29,6 +31,7 @@ UI::UI(Game& gameRef)
       lastPlaceAnimTimer(1.f),
       uiLastMoveRow(-1),
       uiLastMoveCol(-1),
+      uiConsecutivePasses(0),
       fontLoaded(false) {
 
     initDefaultWindowSize();
@@ -174,19 +177,22 @@ void UI::loadFontWithFallback() {
 UI::UITrackSnapshot UI::captureUISnapshot() const {
     return UITrackSnapshot{
         uiLastMoveRow,
-        uiLastMoveCol
+        uiLastMoveCol,
+        uiConsecutivePasses
     };
 }
 
 void UI::restoreUISnapshot(const UITrackSnapshot& snap) {
     uiLastMoveRow = snap.lastMoveRow;
     uiLastMoveCol = snap.lastMoveCol;
+    uiConsecutivePasses = snap.consecutivePasses;
     invalidateHoverCache();
 }
 
 void UI::resetUITracking() {
     uiLastMoveRow = -1;
     uiLastMoveCol = -1;
+    uiConsecutivePasses = 0;
     uiUndoStack.clear();
     uiRedoStack.clear();
     captureEffects.clear();
@@ -329,7 +335,13 @@ void UI::recalculateLayout(float newWidth, float newHeight) {
     viewWidth = std::max(640.f, newWidth);
     viewHeight = std::max(520.f, newHeight);
 
-    float availW = viewWidth;
+    panelWidth = std::clamp(std::round(viewWidth * 0.29f), 275.f, 480.f);
+    if (viewWidth < 800.f) {
+        panelWidth = std::max(235.f, std::round(viewWidth * 0.33f));
+    }
+    panelX = std::round(viewWidth - panelWidth);
+
+    float availW = panelX;
     float availH = viewHeight;
     float maxBoardSpan = std::max(200.f, std::min(availW, availH) * 0.92f);
 
@@ -429,6 +441,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
         }
         if (key == sf::Keyboard::Space && game.isAwaitingScoreConfirmation()) {
             if (game.resumeFromScoring()) {
+                uiConsecutivePasses = 0;
                 uiRedoStack.clear();
                 invalidateHoverCache();
             }
@@ -444,6 +457,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
                 if (game.passTurn()) {
                     uiUndoStack.push_back(std::move(beforeUI));
                     uiRedoStack.clear();
+                    ++uiConsecutivePasses;
                     uiLastMoveRow = -1;
                     uiLastMoveCol = -1;
                     invalidateHoverCache();
@@ -545,6 +559,7 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
 
                 uiLastMoveRow = r;
                 uiLastMoveCol = c;
+                uiConsecutivePasses = 0;
                 lastPlaceAnimTimer = 0.f;
                 invalidateHoverCache();
             }
@@ -592,6 +607,7 @@ void UI::render() {
 
 void UI::renderInGame() {
     renderBoard();
+    renderSidePanel();
 }
 
 void UI::renderBoard() {
@@ -600,7 +616,7 @@ void UI::renderBoard() {
     const BoardTheme& theme = themes[currentThemeIndex];
     GamePhase phase = game.getPhase();
 
-    sf::RectangleShape fullBoardBg(sf::Vector2f(viewWidth, viewHeight));
+    sf::RectangleShape fullBoardBg(sf::Vector2f(panelX, viewHeight));
     fullBoardBg.setPosition(0.f, 0.f);
     fullBoardBg.setFillColor(theme.boardFill);
     window.draw(fullBoardBg);
@@ -791,6 +807,92 @@ void UI::renderBoard() {
             }
         }
     }
+}
+
+void UI::renderSidePanel() {
+    float uiScale = std::clamp(viewHeight / 800.f, 0.85f, 1.65f);
+
+    sf::RectangleShape panelBg(sf::Vector2f(panelWidth, viewHeight));
+    panelBg.setPosition(panelX, 0.f);
+    panelBg.setFillColor(WoodPalette::SidePanelBg);
+    window.draw(panelBg);
+
+    sf::RectangleShape divider(sf::Vector2f(std::max(2.f, std::round(2.f * uiScale)), viewHeight));
+    divider.setPosition(panelX, 0.f);
+    divider.setFillColor(WoodPalette::SidePanelDivider);
+    window.draw(divider);
+
+    float pad = std::round(16.f * uiScale);
+    float innerW = panelWidth - 2.f * pad;
+    float x0 = panelX + pad;
+    float curY = std::round(14.f * uiScale);
+    float cardGap = std::round(10.f * uiScale);
+
+    std::string modeLabel = (game.getGameMode() == GameMode::TWO_PLAYER) ? "2 Players" : "vs AI";
+    std::string subHeader = std::to_string(game.getBoard().getSize()) + "x" +
+                            std::to_string(game.getBoard().getSize()) + "  |  " + modeLabel;
+
+    unsigned int headerSz = static_cast<unsigned int>(std::round(22.f * uiScale));
+    unsigned int subHeaderSz = static_cast<unsigned int>(std::round(14.f * uiScale));
+    float headerH = std::round(28.f * uiScale);
+    float subHeaderH = std::round(22.f * uiScale);
+
+    drawCenteredText("GO GAME", headerSz, {x0, curY, innerW, headerH}, WoodPalette::GoldAccent, true);
+    curY += headerH;
+    drawCenteredText(subHeader, subHeaderSz, {x0, curY, innerW, subHeaderH}, WoodPalette::MenuOptText, false);
+    curY += subHeaderH + std::round(6.f * uiScale);
+
+    float turnCardH = std::round(56.f * uiScale);
+    sf::RectangleShape turnCard(sf::Vector2f(innerW, turnCardH));
+    turnCard.setPosition(x0, curY);
+    turnCard.setFillColor(WoodPalette::InfoCardBg);
+    window.draw(turnCard);
+
+    GamePhase phase = game.getPhase();
+    StoneColor displayStoneColor = game.getCurrentTurn();
+    std::string turnTitle;
+
+    if (phase == GamePhase::GAME_OVER) {
+        StoneColor winCol = game.getFinalScore().winner;
+        displayStoneColor = (winCol == StoneColor::EMPTY) ? StoneColor::BLACK : winCol;
+        if (winCol == StoneColor::BLACK) {
+            turnTitle = "Winner: BLACK";
+        } else if (winCol == StoneColor::WHITE) {
+            turnTitle = "Winner: WHITE";
+        } else {
+            turnTitle = "Result: DRAW";
+        }
+    } else if (phase == GamePhase::SCORING) {
+        Board::ScoreResult liveSc = game.calculateCurrentScore();
+        displayStoneColor = (liveSc.winner == StoneColor::EMPTY) ? game.getCurrentTurn() : liveSc.winner;
+        turnTitle = "Phase: SCORING";
+    } else {
+        turnTitle = (game.getCurrentTurn() == StoneColor::BLACK) ? "Turn: BLACK" : "Turn: WHITE";
+    }
+
+    drawStone(x0 + std::round(28.f * uiScale), curY + turnCardH * 0.5f, std::round(15.f * uiScale), displayStoneColor);
+
+    int displayPasses = (phase == GamePhase::SCORING || phase == GamePhase::GAME_OVER) ? 2 : uiConsecutivePasses;
+    std::string moveInfo = "Move #" + std::to_string(game.getMoveCount()) +
+                           "   |   Passes: " + std::to_string(displayPasses) + "/2";
+
+    if (fontLoaded) {
+        unsigned int turnTitleSz = static_cast<unsigned int>(std::round(16.f * uiScale));
+        unsigned int moveInfoSz = static_cast<unsigned int>(std::round(13.f * uiScale));
+        float textLeft = std::round(x0 + 54.f * uiScale);
+
+        sf::Text t1(turnTitle, font, turnTitleSz);
+        t1.setStyle(sf::Text::Bold);
+        t1.setFillColor(WoodPalette::GoldAccent);
+        t1.setPosition(textLeft, std::round(curY + 8.f * uiScale));
+        window.draw(t1);
+
+        sf::Text t2(moveInfo, font, moveInfoSz);
+        t2.setFillColor(WoodPalette::GameBtnText);
+        t2.setPosition(textLeft, std::round(curY + 31.f * uiScale));
+        window.draw(t2);
+    }
+    (void)cardGap;
 }
 
 void UI::drawStoneToTarget(
