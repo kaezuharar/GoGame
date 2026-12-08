@@ -75,6 +75,13 @@ private:
     int currentThemeIndex;
 
     sf::Vector2f mouseWorldPos;
+    int hoverRow;
+    int hoverCol;
+    mutable int cachedHoverRow;
+    mutable int cachedHoverCol;
+    mutable int cachedHoverMoveCount;
+    mutable StoneColor cachedHoverTurn;
+    mutable bool cachedHoverValid;
 
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
@@ -88,10 +95,14 @@ private:
     void initThemes();
     void loadFontWithFallback();
 
+    void invalidateHoverCache();
     bool isStarPoint(int boardSize, int row, int col) const;
+    bool canPlacePreview(int row, int col) const;
     void recalculateLayout(float newWidth, float newHeight);
 
     void processEvents();
+    void updateLiveMouseHover();
+    void handleMouseMoved(int pixelX, int pixelY);
     void handleMousePressed(int pixelX, int pixelY);
     void handleKeyPressed(sf::Keyboard::Key key);
     void toggleFullscreen();

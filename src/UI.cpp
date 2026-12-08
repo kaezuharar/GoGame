@@ -17,6 +17,13 @@ UI::UI(Game& gameRef)
       cellSize(34.f),
       currentThemeIndex(0),
       mouseWorldPos(-1000.f, -1000.f),
+      hoverRow(-1),
+      hoverCol(-1),
+      cachedHoverRow(-2),
+      cachedHoverCol(-2),
+      cachedHoverMoveCount(-1),
+      cachedHoverTurn(StoneColor::EMPTY),
+      cachedHoverValid(false),
       fontLoaded(false) {
 
     initDefaultWindowSize();
@@ -159,6 +166,14 @@ void UI::loadFontWithFallback() {
     }
 }
 
+void UI::invalidateHoverCache() {
+    cachedHoverRow = -2;
+    cachedHoverCol = -2;
+    cachedHoverMoveCount = -1;
+    cachedHoverTurn = StoneColor::EMPTY;
+    cachedHoverValid = false;
+}
+
 bool UI::isStarPoint(int boardSize, int row, int col) const {
     if (boardSize == 19) {
         return (row == 3 || row == 9 || row == 15) &&
@@ -177,6 +192,34 @@ bool UI::isStarPoint(int boardSize, int row, int col) const {
         return row == mid && col == mid;
     }
     return false;
+}
+
+bool UI::canPlacePreview(int row, int col) const {
+    if (game.getPhase() != GamePhase::PLAYING) {
+        return false;
+    }
+
+    const Board& board = game.getBoard();
+    StoneColor turn = game.getCurrentTurn();
+    if (!board.isValidPosition(row, col, turn)) {
+        return false;
+    }
+
+    int moveCnt = game.getMoveCount();
+    if (row == cachedHoverRow &&
+        col == cachedHoverCol &&
+        moveCnt == cachedHoverMoveCount &&
+        turn == cachedHoverTurn) {
+        return cachedHoverValid;
+    }
+
+    Board previewBoard = board;
+    cachedHoverValid = previewBoard.placeStone(row, col, turn);
+    cachedHoverRow = row;
+    cachedHoverCol = col;
+    cachedHoverMoveCount = moveCnt;
+    cachedHoverTurn = turn;
+    return cachedHoverValid;
 }
 
 void UI::recalculateLayout(float newWidth, float newHeight) {
@@ -223,11 +266,26 @@ void UI::processEvents() {
             window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
         } else if (event.type == sf::Event::KeyPressed) {
             handleKeyPressed(event.key.code);
+        } else if (event.type == sf::Event::MouseMoved) {
+            handleMouseMoved(event.mouseMove.x, event.mouseMove.y);
         } else if (event.type == sf::Event::MouseButtonPressed) {
             if (event.mouseButton.button == sf::Mouse::Left) {
                 handleMousePressed(event.mouseButton.x, event.mouseButton.y);
             }
         }
+    }
+}
+
+void UI::updateLiveMouseHover() {
+    if (!window.hasFocus()) {
+        return;
+    }
+    sf::Vector2i pixelPos = sf::Mouse::getPosition(window);
+    sf::Vector2u winSz = window.getSize();
+    if (pixelPos.x >= 0 && pixelPos.y >= 0 &&
+        pixelPos.x <= static_cast<int>(winSz.x) &&
+        pixelPos.y <= static_cast<int>(winSz.y)) {
+        mouseWorldPos = window.mapPixelToCoords(pixelPos);
     }
 }
 
@@ -242,6 +300,24 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
     }
 }
 
+void UI::handleMouseMoved(int pixelX, int pixelY) {
+    mouseWorldPos = window.mapPixelToCoords(sf::Vector2i(pixelX, pixelY));
+    if (currentScreen == ScreenState::IN_GAME) {
+        int r = -1;
+        int c = -1;
+        if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
+            hoverRow = r;
+            hoverCol = c;
+        } else {
+            hoverRow = -1;
+            hoverCol = -1;
+        }
+    } else {
+        hoverRow = -1;
+        hoverCol = -1;
+    }
+}
+
 void UI::handleMousePressed(int pixelX, int pixelY) {
     mouseWorldPos = window.mapPixelToCoords(sf::Vector2i(pixelX, pixelY));
 
@@ -249,7 +325,9 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
         int r = -1;
         int c = -1;
         if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
-            game.makeMove(r, c);
+            if (game.makeMove(r, c)) {
+                invalidateHoverCache();
+            }
         }
     }
 }
@@ -284,6 +362,7 @@ bool UI::worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) cons
 }
 
 void UI::render() {
+    updateLiveMouseHover();
     window.clear(themes[currentThemeIndex].boardFill);
     if (currentScreen == ScreenState::IN_GAME) {
         renderInGame();
@@ -299,6 +378,7 @@ void UI::renderBoard() {
     const Board& board = game.getBoard();
     int n = board.getSize();
     const BoardTheme& theme = themes[currentThemeIndex];
+    GamePhase phase = game.getPhase();
 
     sf::RectangleShape fullBoardBg(sf::Vector2f(viewWidth, viewHeight));
     fullBoardBg.setPosition(0.f, 0.f);
@@ -364,6 +444,24 @@ void UI::renderBoard() {
                     std::round(boardOriginY + static_cast<float>(r) * cellSize));
                 star.setFillColor(sf::Color::Black);
                 window.draw(star);
+            }
+        }
+    }
+
+    if (phase == GamePhase::PLAYING && board.isValidPosition(hoverRow, hoverCol)) {
+        if (board.isEmpty(hoverRow, hoverCol)) {
+            float hx = boardOriginX + static_cast<float>(hoverCol) * cellSize;
+            float hy = boardOriginY + static_cast<float>(hoverRow) * cellSize;
+
+            if (canPlacePreview(hoverRow, hoverCol)) {
+                drawStone(hx, hy, cellSize * 0.45f, game.getCurrentTurn(), 115);
+            } else {
+                float warnR = cellSize * 0.24f;
+                sf::CircleShape warnDisc(warnR, 24);
+                warnDisc.setOrigin(warnR, warnR);
+                warnDisc.setPosition(hx, hy);
+                warnDisc.setFillColor(sf::Color(195, 42, 32, 110));
+                window.draw(warnDisc);
             }
         }
     }
