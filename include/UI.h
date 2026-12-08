@@ -74,6 +74,8 @@ private:
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
 
+    sf::Vector2f mouseWorldPos;
+
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
 
@@ -90,13 +92,29 @@ private:
     void recalculateLayout(float newWidth, float newHeight);
 
     void processEvents();
+    void handleMousePressed(int pixelX, int pixelY);
     void handleKeyPressed(sf::Keyboard::Key key);
     void toggleFullscreen();
+
+    bool worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) const;
 
     void render();
     void renderInGame();
     void renderBoard();
 
+    void drawStoneToTarget(
+        sf::RenderTarget& target,
+        float centerX,
+        float centerY,
+        float radius,
+        StoneColor color,
+        sf::Uint8 alpha = 255);
+    void drawStone(
+        float centerX,
+        float centerY,
+        float radius,
+        StoneColor color,
+        sf::Uint8 alpha = 255);
     void drawCenteredText(
         const std::string& str,
         unsigned int charSize,

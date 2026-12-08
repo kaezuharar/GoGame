@@ -16,6 +16,7 @@ UI::UI(Game& gameRef)
       boardOriginY(80.f),
       cellSize(34.f),
       currentThemeIndex(0),
+      mouseWorldPos(-1000.f, -1000.f),
       fontLoaded(false) {
 
     initDefaultWindowSize();
@@ -222,6 +223,10 @@ void UI::processEvents() {
             window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
         } else if (event.type == sf::Event::KeyPressed) {
             handleKeyPressed(event.key.code);
+        } else if (event.type == sf::Event::MouseButtonPressed) {
+            if (event.mouseButton.button == sf::Mouse::Left) {
+                handleMousePressed(event.mouseButton.x, event.mouseButton.y);
+            }
         }
     }
 }
@@ -235,6 +240,47 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
     if (key == sf::Keyboard::F11) {
         toggleFullscreen();
     }
+}
+
+void UI::handleMousePressed(int pixelX, int pixelY) {
+    mouseWorldPos = window.mapPixelToCoords(sf::Vector2i(pixelX, pixelY));
+
+    if (currentScreen == ScreenState::IN_GAME && game.getPhase() == GamePhase::PLAYING) {
+        int r = -1;
+        int c = -1;
+        if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
+            game.makeMove(r, c);
+        }
+    }
+}
+
+bool UI::worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) const {
+    int n = game.getBoard().getSize();
+    if (cellSize <= 1.f) {
+        return false;
+    }
+
+    float relX = (wx - boardOriginX) / cellSize;
+    float relY = (wy - boardOriginY) / cellSize;
+
+    int col = static_cast<int>(std::round(relX));
+    int row = static_cast<int>(std::round(relY));
+
+    if (row < 0 || row >= n || col < 0 || col >= n) {
+        return false;
+    }
+
+    float exactX = boardOriginX + static_cast<float>(col) * cellSize;
+    float exactY = boardOriginY + static_cast<float>(row) * cellSize;
+    float distSq = (wx - exactX) * (wx - exactX) + (wy - exactY) * (wy - exactY);
+    float maxRadius = cellSize * 0.47f;
+
+    if (distSq <= maxRadius * maxRadius) {
+        outRow = row;
+        outCol = col;
+        return true;
+    }
+    return false;
 }
 
 void UI::render() {
@@ -321,6 +367,51 @@ void UI::renderBoard() {
             }
         }
     }
+
+    float baseStoneRadius = cellSize * 0.455f;
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            StoneColor cell = board.getStone(r, c);
+            if (cell == StoneColor::EMPTY) {
+                continue;
+            }
+            float cx = boardOriginX + static_cast<float>(c) * cellSize;
+            float cy = boardOriginY + static_cast<float>(r) * cellSize;
+            drawStone(cx, cy, baseStoneRadius, cell, 255);
+        }
+    }
+}
+
+void UI::drawStoneToTarget(
+    sf::RenderTarget& target,
+    float centerX,
+    float centerY,
+    float radius,
+    StoneColor color,
+    sf::Uint8 alpha) {
+
+    if (radius <= 1.f || color == StoneColor::EMPTY) {
+        return;
+    }
+
+    sf::CircleShape body(radius, 36);
+    body.setOrigin(radius, radius);
+    body.setPosition(centerX, centerY);
+    if (color == StoneColor::BLACK) {
+        body.setFillColor(sf::Color(28, 25, 22, alpha));
+    } else {
+        body.setFillColor(sf::Color(246, 242, 234, alpha));
+    }
+    target.draw(body);
+}
+
+void UI::drawStone(
+    float centerX,
+    float centerY,
+    float radius,
+    StoneColor color,
+    sf::Uint8 alpha) {
+    drawStoneToTarget(window, centerX, centerY, radius, color, alpha);
 }
 
 void UI::drawCenteredText(
