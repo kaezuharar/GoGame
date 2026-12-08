@@ -64,6 +64,9 @@ public:
     void setGameMode(GameMode newMode);
     GameMode getGameMode() const;
 
+    bool saveToFile(const std::string &filePath) const;
+    bool loadFromFile(const std::string &filePath);
+    
 private:
     struct GameSnapshot
     {

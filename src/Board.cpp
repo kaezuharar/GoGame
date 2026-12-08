@@ -339,7 +339,81 @@ Board::ScoreResult Board::calculateChineseScore(
     }
 
     return result;
-}                                   
+}
+
+const std::unordered_set<std::string> &Board::getBoardHistory() const
+{
+    return boardHistory;
+}
+
+bool Board::loadState(int boardSize, const std::string &serializedBoard, const std::vector<std::string> &history)
+{
+    if(boardSize <= 0 || boardSize > DEFAULT_SIZE)
+    {
+        return false;
+    }
+
+    const std::size_t expectedLen = static_cast<std::size_t>(boardSize * boardSize);
+    if (serializedBoard.size() != expectedLen || history.empty())
+    {
+        return false;
+    }
+
+    std::vector<std::vector<StoneColor>> tempGrid(
+        boardSize, std::vector<StoneColor>(boardSize, StoneColor::EMPTY));
+    
+    for(int r = 0; r < boardSize; r++)
+    {
+        for(int c = 0; c < boardSize; c++)
+        {
+            char ch = serializedBoard[static_cast<std::size_t>(r * boardSize + c)];
+            if(ch == 'B')
+            {
+                tempGrid[r][c] = StoneColor::BLACK;
+            }
+            else if (ch == 'W')
+            {
+                tempGrid[r][c] = StoneColor::WHITE;
+            }
+            else if (ch == '.')
+            {
+                tempGrid[r][c] = StoneColor::EMPTY;
+            }
+            else
+            {
+                return false;
+            }
+        }
+    }
+
+    std::unordered_set<std::string> tempHistory;
+    tempHistory.reserve(history.size());
+    for(const std::string &entry : history)
+    {
+        if(entry.size() != expectedLen)
+        {
+            return false;
+        }
+
+        for(char ch : entry)
+        {
+            if(ch != '.' && ch != 'B' && ch != 'W')
+            {
+                return false;
+            }
+        }
+        tempHistory.insert(entry);
+    }
+    if (tempHistory.find(serializedBoard) == tempHistory.end())
+    {
+        return false;
+    }
+
+    size = boardSize;
+    grid = std::move(tempGrid);
+    boardHistory = std::move(tempHistory);
+    return true;
+}
 
 void Board::printBoardConsole() const
 {

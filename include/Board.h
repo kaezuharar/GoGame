@@ -59,6 +59,8 @@ public:
     bool placeStone(int row, int col, StoneColor color);
 
     std::string serialize() const;
+    const std::unordered_set<std::string> &getBoardHistory() const;
+    bool loadState(int boardSize, const std::string &serializedBoard, const std::vector<std::string> &history);
 
     ScoreResult calculateChineseScore(
         double komi = DEFAULT_KOMI,
