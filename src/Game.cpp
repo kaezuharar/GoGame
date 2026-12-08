@@ -368,3 +368,135 @@ bool Game::saveToFile(const std::string &filePath) const
 
     return out.good();
 }
+
+bool Game::loadFromFile(const std::string &filePath)
+{
+    std::ifstream in(filePath);
+    if(!in.is_open())
+    {
+        return false;
+    }
+
+    std::string header;
+    if(!(in >> header) || header != "GO_SAVE_V1")
+    {
+        return false;
+    }
+
+    auto readTagged = [&](const std::string &expectedTag, auto &outValue) -> bool
+    {
+        std::string tag;
+        return static_cast<bool>(in >> tag >> outValue) && tag == expectedTag;
+    };
+
+    int tempSize = 0;
+    int modeInt = -1;
+    int phaseInt = -1;
+    int turnInt = -1;
+    int tempMoveCount = -1;
+    int tempPasses = -1;
+    double tempKomi = 0.0;
+    std::string serializedBoard;
+    std::string deadMaskStr;
+    int historyCount = 0;
+
+    if (!readTagged("SIZE", tempSize) ||
+        !readTagged("MODE", modeInt) ||
+        !readTagged("PHASE", phaseInt) ||
+        !readTagged("TURN", turnInt) ||
+        !readTagged("MOVE_COUNT", tempMoveCount) ||
+        !readTagged("CONSECUTIVE_PASSES", tempPasses) ||
+        !readTagged("KOMI", tempKomi) ||
+        !readTagged("BOARD", serializedBoard) ||
+        !readTagged("DEAD_MASK", deadMaskStr) ||
+        !readTagged("HISTORY_COUNT", historyCount))
+    {
+        return false;
+    }
+
+    if ((modeInt != static_cast<int>(GameMode::TWO_PLAYER) &&
+         modeInt != static_cast<int>(GameMode::PLAYER_VS_AI)) ||
+        (phaseInt < static_cast<int>(GamePhase::PLAYING) ||
+         phaseInt > static_cast<int>(GamePhase::GAME_OVER)) ||
+        (turnInt != static_cast<int>(StoneColor::BLACK) &&
+         turnInt != static_cast<int>(StoneColor::WHITE)) ||
+        tempMoveCount < 0 ||
+        tempPasses < 0 || tempPasses > 2 ||
+        !std::isfinite(tempKomi) ||
+        historyCount <= 0)
+    {
+        return false;
+    }
+    std::vector<std::string> tempHistory;
+    tempHistory.reserve(static_cast<std::size_t>(historyCount));
+    for (int i = 0; i < historyCount; ++i)
+    {
+        std::string entry;
+        if (!(in >> entry))
+        {
+            return false;
+        }
+        tempHistory.push_back(std::move(entry));
+    }
+
+    std::string trailing;
+    if (in >> trailing)
+    {
+        return false;
+    }
+
+    Board tempBoard(tempSize);
+    if (!tempBoard.loadState(tempSize, serializedBoard, tempHistory))
+    {
+        return false;
+    }
+
+    const std::size_t cellCount = static_cast<std::size_t>(tempSize * tempSize);
+    if (deadMaskStr.size() != cellCount)
+    {
+        return false;
+    }
+
+    std::vector<uint8_t> tempDeadMask(cellCount, 0);
+    for (std::size_t i = 0; i < cellCount; ++i)
+    {
+        if (deadMaskStr[i] == '1')
+        {
+            tempDeadMask[i] = 1;
+        }
+        else if (deadMaskStr[i] == '0')
+        {
+            tempDeadMask[i] = 0;
+        }
+        else
+        {
+            return false;
+        }
+    }
+
+    const GamePhase tempPhase = static_cast<GamePhase>(phaseInt);
+    Board::ScoreResult tempFinalScore{};
+    if (tempPhase == GamePhase::GAME_OVER)
+    {
+        tempFinalScore = tempBoard.calculateChineseScore(tempKomi, tempDeadMask);
+    }
+    else
+    {
+        tempFinalScore.komi = tempKomi;
+    }
+
+    // chi cap nhat Game khi toan bo du lieu hop le
+    board = std::move(tempBoard);
+    mode = static_cast<GameMode>(modeInt);
+    phase = tempPhase;
+    currentTurn = static_cast<StoneColor>(turnInt);
+    moveCount = tempMoveCount;
+    consecutivePasses = tempPasses;
+    komi = tempKomi;
+    deadMask = std::move(tempDeadMask);
+    finalScore = tempFinalScore;
+    undoStack.clear();
+    redoStack.clear();
+
+    return true;
+}
