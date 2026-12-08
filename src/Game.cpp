@@ -1,4 +1,9 @@
 #include "Game.h"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <utility>
 
 Game::Game(int boardSize, GameMode gameMode, double komiValue)
@@ -304,4 +309,62 @@ void Game::setGameMode(GameMode newMode)
 GameMode Game::getGameMode() const
 {
     return mode;
+}
+
+bool Game::saveToFile(const std::string &filePath) const
+{
+    if(filePath.empty())
+    {
+        return false;
+    }
+
+    const std::filesystem::path targetPath(filePath);
+    if(targetPath.has_parent_path())
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(targetPath.parent_path(), ec);
+        if(ec)
+        {
+            return false;
+        }
+    }
+
+    std::ofstream out(filePath, std::ios::trunc);
+    if(!out.is_open())
+    {
+        return false;
+    }
+
+    const int size = board.getSize();
+    std::string deadMaskStr;
+    deadMaskStr.reserve(static_cast<std::size_t>(size * size));
+
+    for(int i = 0; i < size * size; i++)
+    {
+        const bool isDead = (i < static_cast<int>(deadMask.size()) && deadMask[i] != 0);
+        deadMaskStr.push_back(isDead ? '1' : '0');
+    }
+
+    const auto &rawHistory = board.getBoardHistory();
+    std::vector<std::string> sortedHistory(rawHistory.begin(), rawHistory.end());
+    std::sort(sortedHistory.begin(), sortedHistory.end());
+
+    out << "GO_SAVE_V1\n";
+    out << "SIZE " << size << "\n";
+    out << "MODE " << static_cast<int>(mode) << "\n";
+    out << "PHASE " << static_cast<int>(phase) << "\n";
+    out << "TURN " << static_cast<int>(currentTurn) << "\n";
+    out << "MOVE_COUNT " << moveCount << "\n";
+    out << "CONSECUTIVE_PASSES " << consecutivePasses << "\n";
+    out << "KOMI " << std::fixed << std::setprecision(1) << komi << "\n";
+    out << "BOARD " << board.serialize() << "\n";
+    out << "DEAD_MASK " << deadMaskStr << "\n";
+    out << "HISTORY_COUNT " << sortedHistory.size() << "\n";
+
+    for (const std::string &state : sortedHistory)
+    {
+        out << state << "\n";
+    }
+
+    return out.good();
 }
