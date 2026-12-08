@@ -1,16 +1,20 @@
 #include "UI.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 UI::UI(Game& gameRef)
     : game(gameRef),
-      currentScreen(ScreenState::MAIN_MENU),
+      currentScreen(ScreenState::IN_GAME),
       isFullscreen(false),
       windowedWidth(1160),
       windowedHeight(800),
       viewWidth(1160.f),
       viewHeight(800.f),
+      boardOriginX(80.f),
+      boardOriginY(80.f),
+      cellSize(34.f),
       currentThemeIndex(0),
       fontLoaded(false) {
 
@@ -79,8 +83,9 @@ void UI::createOrRecreateWindow() {
     window.setFramerateLimit(60);
 
     sf::Vector2u actualSize = window.getSize();
-    viewWidth = std::max(640.f, static_cast<float>(actualSize.x));
-    viewHeight = std::max(520.f, static_cast<float>(actualSize.y));
+    float w = static_cast<float>(actualSize.x);
+    float h = static_cast<float>(actualSize.y);
+    recalculateLayout(w, h);
     window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
 }
 
@@ -153,6 +158,47 @@ void UI::loadFontWithFallback() {
     }
 }
 
+bool UI::isStarPoint(int boardSize, int row, int col) const {
+    if (boardSize == 19) {
+        return (row == 3 || row == 9 || row == 15) &&
+               (col == 3 || col == 9 || col == 15);
+    }
+    if (boardSize == 13) {
+        return ((row == 3 || row == 9) && (col == 3 || col == 9)) ||
+               (row == 6 && col == 6);
+    }
+    if (boardSize == 9) {
+        return ((row == 2 || row == 6) && (col == 2 || col == 6)) ||
+               (row == 4 && col == 4);
+    }
+    if (boardSize >= 5 && (boardSize % 2 == 1)) {
+        int mid = boardSize / 2;
+        return row == mid && col == mid;
+    }
+    return false;
+}
+
+void UI::recalculateLayout(float newWidth, float newHeight) {
+    viewWidth = std::max(640.f, newWidth);
+    viewHeight = std::max(520.f, newHeight);
+
+    float availW = viewWidth;
+    float availH = viewHeight;
+    float maxBoardSpan = std::max(200.f, std::min(availW, availH) * 0.92f);
+
+    int n = game.getBoard().getSize();
+    if (n < 2) {
+        n = Board::DEFAULT_SIZE;
+    }
+
+    float rawCell = maxBoardSpan / (static_cast<float>(n - 1) + 2.6f);
+    cellSize = (rawCell >= 14.f) ? std::floor(rawCell) : rawCell;
+
+    float gridSpan = static_cast<float>(n - 1) * cellSize;
+    boardOriginX = std::round((availW - gridSpan) * 0.5f);
+    boardOriginY = std::round((availH - gridSpan) * 0.5f);
+}
+
 void UI::run() {
     while (window.isOpen()) {
         processEvents();
@@ -172,14 +218,131 @@ void UI::processEvents() {
                 windowedWidth = event.size.width;
                 windowedHeight = event.size.height;
             }
-            viewWidth = std::max(640.f, newW);
-            viewHeight = std::max(520.f, newH);
+            recalculateLayout(newW, newH);
             window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
+        } else if (event.type == sf::Event::KeyPressed) {
+            handleKeyPressed(event.key.code);
         }
+    }
+}
+
+void UI::toggleFullscreen() {
+    isFullscreen = !isFullscreen;
+    createOrRecreateWindow();
+}
+
+void UI::handleKeyPressed(sf::Keyboard::Key key) {
+    if (key == sf::Keyboard::F11) {
+        toggleFullscreen();
     }
 }
 
 void UI::render() {
     window.clear(themes[currentThemeIndex].boardFill);
+    if (currentScreen == ScreenState::IN_GAME) {
+        renderInGame();
+    }
     window.display();
+}
+
+void UI::renderInGame() {
+    renderBoard();
+}
+
+void UI::renderBoard() {
+    const Board& board = game.getBoard();
+    int n = board.getSize();
+    const BoardTheme& theme = themes[currentThemeIndex];
+
+    sf::RectangleShape fullBoardBg(sf::Vector2f(viewWidth, viewHeight));
+    fullBoardBg.setPosition(0.f, 0.f);
+    fullBoardBg.setFillColor(theme.boardFill);
+    window.draw(fullBoardBg);
+
+    float gridSpan = static_cast<float>(n - 1) * cellSize;
+    float lineThickness = (cellSize >= 24.f) ? 2.0f : 1.0f;
+    float halfThick = (lineThickness >= 2.0f) ? (lineThickness * 0.5f) : 0.f;
+
+    for (int i = 0; i < n; ++i) {
+        float offset = std::round(static_cast<float>(i) * cellSize);
+
+        sf::RectangleShape hLine(sf::Vector2f(gridSpan + lineThickness, lineThickness));
+        hLine.setOrigin(halfThick, halfThick);
+        hLine.setPosition(std::round(boardOriginX), std::round(boardOriginY + offset));
+        hLine.setFillColor(sf::Color::Black);
+        window.draw(hLine);
+
+        sf::RectangleShape vLine(sf::Vector2f(lineThickness, gridSpan + lineThickness));
+        vLine.setOrigin(halfThick, halfThick);
+        vLine.setPosition(std::round(boardOriginX + offset), std::round(boardOriginY));
+        vLine.setFillColor(sf::Color::Black);
+        window.draw(vLine);
+    }
+
+    if (fontLoaded && cellSize >= 14.f) {
+        const std::string colLetters = "ABCDEFGHJKLMNOPQRST";
+        unsigned int coordFontSize = static_cast<unsigned int>(std::clamp(cellSize * 0.40f, 10.f, 24.f));
+        float labelDist = cellSize * 0.84f;
+        float boxHalfH = static_cast<float>(coordFontSize) * 0.75f;
+
+        for (int i = 0; i < n && i < static_cast<int>(colLetters.size()); ++i) {
+            float pos = static_cast<float>(i) * cellSize;
+
+            std::string cStr(1, colLetters[static_cast<std::size_t>(i)]);
+            drawCenteredText(cStr, coordFontSize,
+                             {boardOriginX + pos - cellSize * 0.5f, boardOriginY - labelDist - boxHalfH, cellSize, boxHalfH * 2.f},
+                             theme.coordText, true);
+            drawCenteredText(cStr, coordFontSize,
+                             {boardOriginX + pos - cellSize * 0.5f, boardOriginY + gridSpan + labelDist - boxHalfH, cellSize, boxHalfH * 2.f},
+                             theme.coordText, true);
+
+            std::string rStr = std::to_string(n - i);
+            float rBoxW = std::max(28.f, cellSize * 0.8f);
+            drawCenteredText(rStr, coordFontSize,
+                             {boardOriginX - labelDist - rBoxW * 0.5f, boardOriginY + pos - boxHalfH, rBoxW, boxHalfH * 2.f},
+                             theme.coordText, true);
+            drawCenteredText(rStr, coordFontSize,
+                             {boardOriginX + gridSpan + labelDist - rBoxW * 0.5f, boardOriginY + pos - boxHalfH, rBoxW, boxHalfH * 2.f},
+                             theme.coordText, true);
+        }
+    }
+
+    float hoshiRadius = std::max(2.8f, std::round(cellSize * 0.115f));
+    for (int r = 0; r < n; ++r) {
+        for (int c = 0; c < n; ++c) {
+            if (isStarPoint(n, r, c)) {
+                sf::CircleShape star(hoshiRadius, 20);
+                star.setOrigin(hoshiRadius, hoshiRadius);
+                star.setPosition(
+                    std::round(boardOriginX + static_cast<float>(c) * cellSize),
+                    std::round(boardOriginY + static_cast<float>(r) * cellSize));
+                star.setFillColor(sf::Color::Black);
+                window.draw(star);
+            }
+        }
+    }
+}
+
+void UI::drawCenteredText(
+    const std::string& str,
+    unsigned int charSize,
+    const sf::FloatRect& box,
+    const sf::Color& color,
+    bool bold) {
+
+    if (!fontLoaded || str.empty()) {
+        return;
+    }
+
+    sf::Text text(str, font, charSize);
+    if (bold) {
+        text.setStyle(sf::Text::Bold);
+    }
+    text.setFillColor(color);
+
+    sf::FloatRect local = text.getLocalBounds();
+    float tx = box.left + (box.width - local.width) * 0.5f - local.left;
+    float ty = box.top + (box.height - local.height) * 0.5f - local.top;
+    text.setPosition(std::round(tx), std::round(ty));
+    window.draw(text);
 }

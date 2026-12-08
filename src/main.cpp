@@ -5,8 +5,8 @@ int main()
 {
     Game game(19, GameMode::TWO_PLAYER);
 
-    UI ui(1000, 760);
-    ui.run(game);
+    UI ui(game);
+    ui.run();
 
     return 0;
 }

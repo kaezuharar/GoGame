@@ -24,6 +24,7 @@ struct BoardTheme {
 class UI {
 public:
     explicit UI(Game& gameRef);
+
     void run();
 
 private:
@@ -66,6 +67,10 @@ private:
     float viewWidth;
     float viewHeight;
 
+    float boardOriginX;
+    float boardOriginY;
+    float cellSize;
+
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
 
@@ -81,8 +86,23 @@ private:
     void initThemes();
     void loadFontWithFallback();
 
+    bool isStarPoint(int boardSize, int row, int col) const;
+    void recalculateLayout(float newWidth, float newHeight);
+
     void processEvents();
+    void handleKeyPressed(sf::Keyboard::Key key);
+    void toggleFullscreen();
+
     void render();
+    void renderInGame();
+    void renderBoard();
+
+    void drawCenteredText(
+        const std::string& str,
+        unsigned int charSize,
+        const sf::FloatRect& box,
+        const sf::Color& color,
+        bool bold = false);
 };
 
 #endif // UI_H
