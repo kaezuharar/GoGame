@@ -21,9 +21,16 @@ struct BoardTheme {
     sf::Color coordText;
 };
 
+struct CaptureEffect {
+    int row = 0;
+    int col = 0;
+    float elapsed = 0.f;
+};
+
 class UI {
 public:
     explicit UI(Game& gameRef);
+
     void run();
 
 private:
@@ -56,6 +63,11 @@ private:
         static inline const sf::Color GameBtnDisabledText{100, 90, 80};
     };
 
+    struct UITrackSnapshot {
+        int lastMoveRow = -1;
+        int lastMoveCol = -1;
+    };
+
     Game& game;
     sf::RenderWindow window;
     ScreenState currentScreen;
@@ -66,8 +78,30 @@ private:
     float viewWidth;
     float viewHeight;
 
+    float boardOriginX;
+    float boardOriginY;
+    float cellSize;
+
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
+
+    sf::Vector2f mouseWorldPos;
+    int hoverRow;
+    int hoverCol;
+    mutable int cachedHoverRow;
+    mutable int cachedHoverCol;
+    mutable int cachedHoverMoveCount;
+    mutable StoneColor cachedHoverTurn;
+    mutable bool cachedHoverValid;
+
+    sf::Clock frameClock;
+    float lastPlaceAnimTimer;
+    std::vector<CaptureEffect> captureEffects;
+
+    int uiLastMoveRow;
+    int uiLastMoveCol;
+    std::vector<UITrackSnapshot> uiUndoStack;
+    std::vector<UITrackSnapshot> uiRedoStack;
 
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
@@ -81,8 +115,47 @@ private:
     void initThemes();
     void loadFontWithFallback();
 
+    UITrackSnapshot captureUISnapshot() const;
+    void restoreUISnapshot(const UITrackSnapshot& snap);
+    void resetUITracking();
+    void invalidateHoverCache();
+    bool isStarPoint(int boardSize, int row, int col) const;
+    bool canPlacePreview(int row, int col) const;
+    std::vector<std::vector<StoneColor>> computeTerritoryMap() const;
+    void recalculateLayout(float newWidth, float newHeight);
+
     void processEvents();
+    void updateLiveMouseHover();
+    void handleMouseMoved(int pixelX, int pixelY);
+    void handleMousePressed(int pixelX, int pixelY);
+    void handleKeyPressed(sf::Keyboard::Key key);
+    void toggleFullscreen();
+
+    bool worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) const;
+
     void render();
+    void renderInGame();
+    void renderBoard();
+
+    void drawStoneToTarget(
+        sf::RenderTarget& target,
+        float centerX,
+        float centerY,
+        float radius,
+        StoneColor color,
+        sf::Uint8 alpha = 255);
+    void drawStone(
+        float centerX,
+        float centerY,
+        float radius,
+        StoneColor color,
+        sf::Uint8 alpha = 255);
+    void drawCenteredText(
+        const std::string& str,
+        unsigned int charSize,
+        const sf::FloatRect& box,
+        const sf::Color& color,
+        bool bold = false);
 };
 
 #endif // UI_H
