@@ -1,5 +1,5 @@
 @echo off
-g++ -std=c++17 src/main.cpp src/Game.cpp src/Board.cpp src/UI.cpp -Iinclude -IC:/SFML/include -LC:/SFML/lib -lsfml-graphics -lsfml-window -lsfml-system -o GoGame.exe
+g++ -std=c++17 src/main.cpp src/Game.cpp src/Board.cpp src/AI.cpp src/UI.cpp -Iinclude -IC:/SFML/include -LC:/SFML/lib -lsfml-graphics -lsfml-window -lsfml-system -o GoGame.exe
 if %errorlevel% equ 0 (
     GoGame.exe
 )
