@@ -7,12 +7,12 @@
 #include <utility>
 
 Game::Game(int boardSize, GameMode gameMode, double komiValue)
-    : board(boardSize), 
-    currentTurn(StoneColor::BLACK), 
-    mode(gameMode), 
-    moveCount(0),
-    consecutivePasses(0),
-    komi(komiValue)
+    : board(boardSize),
+      currentTurn(StoneColor::BLACK),
+      mode(gameMode),
+      moveCount(0),
+      consecutivePasses(0),
+      komi(komiValue)
 {
     resetGame();
 }
@@ -26,8 +26,7 @@ Game::GameSnapshot Game::captureSnapshot() const
         moveCount,
         consecutivePasses,
         deadMask,
-        finalScore
-    };
+        finalScore};
 }
 
 void Game::restoreSnapshot(const GameSnapshot &snapshot)
@@ -61,7 +60,7 @@ void Game::resetGame()
 
 bool Game::makeMove(int row, int col)
 {
-    if(phase != GamePhase::PLAYING)
+    if (phase != GamePhase::PLAYING)
     {
         return false;
     }
@@ -83,7 +82,7 @@ bool Game::makeMove(int row, int col)
 
 bool Game::passTurn()
 {
-    if(phase != GamePhase::PLAYING)
+    if (phase != GamePhase::PLAYING)
     {
         return false;
     }
@@ -94,7 +93,7 @@ bool Game::passTurn()
     ++consecutivePasses;
     switchTurn();
 
-    if(consecutivePasses >= 2)
+    if (consecutivePasses >= 2)
     {
         phase = GamePhase::SCORING;
         const int size = board.getSize();
@@ -115,7 +114,7 @@ bool Game::canRedo() const
 
 bool Game::undo()
 {
-    if(!canUndo())
+    if (!canUndo())
     {
         return false;
     }
@@ -162,19 +161,19 @@ GamePhase Game::getPhase() const
 
 bool Game::toggleDeadStoneGroup(int row, int col)
 {
-    if(phase != GamePhase::SCORING)
+    if (phase != GamePhase::SCORING)
     {
         return false;
     }
 
-    if(!board.isValidPosition(row, col) || board.isEmpty(row, col))
+    if (!board.isValidPosition(row, col) || board.isEmpty(row, col))
     {
         return false;
     }
 
     std::vector<Board::Position> group;
     board.getGroupAndLiberties(row, col, group);
-    if(group.empty())
+    if (group.empty())
     {
         return false;
     }
@@ -192,14 +191,14 @@ bool Game::toggleDeadStoneGroup(int row, int col)
 
 bool Game::isMarkedDead(int row, int col) const
 {
-    if(!board.isValidPosition(row, col))
+    if (!board.isValidPosition(row, col))
     {
         return false;
     }
 
     const int size = board.getSize();
     const int index = row * size + col;
-    if(index < 0 || index >= static_cast<int>(deadMask.size()))
+    if (index < 0 || index >= static_cast<int>(deadMask.size()))
     {
         return false;
     }
@@ -313,24 +312,24 @@ GameMode Game::getGameMode() const
 
 bool Game::saveToFile(const std::string &filePath) const
 {
-    if(filePath.empty())
+    if (filePath.empty())
     {
         return false;
     }
 
     const std::filesystem::path targetPath(filePath);
-    if(targetPath.has_parent_path())
+    if (targetPath.has_parent_path())
     {
         std::error_code ec;
         std::filesystem::create_directories(targetPath.parent_path(), ec);
-        if(ec)
+        if (ec)
         {
             return false;
         }
     }
 
     std::ofstream out(filePath, std::ios::trunc);
-    if(!out.is_open())
+    if (!out.is_open())
     {
         return false;
     }
@@ -339,7 +338,7 @@ bool Game::saveToFile(const std::string &filePath) const
     std::string deadMaskStr;
     deadMaskStr.reserve(static_cast<std::size_t>(size * size));
 
-    for(int i = 0; i < size * size; i++)
+    for (int i = 0; i < size * size; i++)
     {
         const bool isDead = (i < static_cast<int>(deadMask.size()) && deadMask[i] != 0);
         deadMaskStr.push_back(isDead ? '1' : '0');
@@ -372,13 +371,13 @@ bool Game::saveToFile(const std::string &filePath) const
 bool Game::loadFromFile(const std::string &filePath)
 {
     std::ifstream in(filePath);
-    if(!in.is_open())
+    if (!in.is_open())
     {
         return false;
     }
 
     std::string header;
-    if(!(in >> header) || header != "GO_SAVE_V1")
+    if (!(in >> header) || header != "GO_SAVE_V1")
     {
         return false;
     }
@@ -498,5 +497,42 @@ bool Game::loadFromFile(const std::string &filePath)
     undoStack.clear();
     redoStack.clear();
 
+    return true;
+}
+
+void Game::setAIDifficulty(AIDifficulty newDifficulty)
+{
+    ai.setDifficulty(newDifficulty);
+}
+
+AIDifficulty Game::getAIDifficulty() const
+{
+    return ai.getDifficulty();
+}
+
+bool Game::isAITurn() const
+{
+    return mode == GameMode::PLAYER_VS_AI &&
+           phase == GamePhase::PLAYING &&
+           currentTurn == aiColor;
+}
+
+bool Game::makeAIMove()
+{
+    if(!isAITurn())
+    {
+        return false;
+    }
+    const Board::Position move = ai.chooseMove(board, aiColor, consecutivePasses > 0, komi);
+    
+    if (move.row < 0 || move.col < 0)
+    {
+        return passTurn();
+    }
+
+    if (!makeMove(move.row, move.col))
+    {
+        return passTurn();
+    }
     return true;
 }
