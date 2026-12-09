@@ -2,6 +2,7 @@
 #define GAME_H
 
 #include "Board.h"
+#include "AI.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -66,7 +67,12 @@ public:
 
     bool saveToFile(const std::string &filePath) const;
     bool loadFromFile(const std::string &filePath);
-    
+
+    void setAIDifficulty(AIDifficulty newDifficulty);
+    AIDifficulty getAIDifficulty() const;
+    bool isAITurn() const;
+    bool makeAIMove();
+
 private:
     struct GameSnapshot
     {
@@ -94,6 +100,9 @@ private:
 
     std::vector<GameSnapshot> undoStack;
     std::vector<GameSnapshot> redoStack;
+
+    AI ai;
+    StoneColor aiColor = StoneColor::WHITE;
 };
 
 #endif
