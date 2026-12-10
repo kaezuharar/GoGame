@@ -116,6 +116,10 @@ private:
     float cellSize;
     sf::FloatRect statusBoxBounds;
 
+    int selectedBoardSize;
+    GameMode selectedMode;
+    AIDifficulty selectedDifficulty;
+
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
 
@@ -132,6 +136,7 @@ private:
     float lastPlaceAnimTimer;
     std::vector<CaptureEffect> captureEffects;
     bool waitingForAI;
+    sf::Clock aiDelayClock;
     bool wasGameOver;
     bool showVictoryBanner;
 
@@ -146,6 +151,7 @@ private:
     std::string statusMessage;
     bool statusIsWarning;
 
+    std::vector<UIButton> menuButtons;
     std::vector<UIButton> gameButtons;
     std::vector<UIButton> bannerButtons;
 
@@ -154,6 +160,12 @@ private:
 
     sf::Font font;
     bool fontLoaded;
+
+    sf::RenderTexture menuBgTex;
+    sf::RenderTexture menuBlurTempTex;
+    sf::Shader menuBlurShader;
+    bool blurShaderReady;
+    bool menuBgDirty;
 
     bool soundEnabled;
     int soundThemeIndex;
@@ -178,6 +190,7 @@ private:
     void detectProjectRoot();
     void initDefaultWindowSize();
     void createOrRecreateWindow();
+    void initMenuBlurShader();
     void initThemes();
     void loadFontWithFallback();
     void loadSoundsSafely();
@@ -194,6 +207,7 @@ private:
     std::vector<std::vector<StoneColor>> computeTerritoryMap() const;
     std::string formatBoardCoord(int row, int col) const;
     void recalculateLayout(float newWidth, float newHeight);
+    void buildMenuButtons();
     void buildGameButtons();
     void buildVictoryBannerButtons();
 
@@ -201,15 +215,17 @@ private:
     void updateLiveMouseHover();
     void handleMouseMoved(int pixelX, int pixelY);
     void handleMousePressed(int pixelX, int pixelY);
+    void handleMenuClick(const std::string& btnId);
     void handleInGameClick(const std::string& btnId);
     void handleBannerClick(const std::string& btnId);
-    void handleUnimplementedButton(const std::string& btnId);
     void handleKeyPressed(sf::Keyboard::Key key);
     void toggleFullscreen();
 
     bool worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) const;
 
     void render();
+    void renderMenuBoardBackground(sf::RenderTarget& target);
+    void renderMainMenu();
     void renderInGame();
     void renderBoard();
     void renderSidePanel();
