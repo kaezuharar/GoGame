@@ -30,10 +30,27 @@ private:
     static StoneColor oppositeColor(StoneColor color);
     static bool isSimpleEye(const Board &board, int row, int col, StoneColor color);
 
+    static double evaluateBoard(const Board &board, StoneColor aiColor, double komi);
+    static double quickMoveScore(const Board &board, int row, int col, StoneColor moveColor);
+    static std::vector<Board::Position> generateCandidates(const Board &board,
+                                                           StoneColor moveColor,
+                                                           int maxCandidates);
+
+    double minimax(const Board &board,
+                   int depth,
+                   bool isMaximizing,
+                   StoneColor aiColor,
+                   double komi,
+                   int maxCandidates) const;
+
     Board::Position chooseEasyMove(const Board &board,
                                    StoneColor aiColor,
                                    bool opponentPassed,
                                    double komi) const;
+    Board::Position chooseMediumMove(const Board &board,
+                                     StoneColor aiColor,
+                                     bool opponentPassed,
+                                     double komi) const;
 };
 
 #endif
