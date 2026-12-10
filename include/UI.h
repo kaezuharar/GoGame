@@ -156,6 +156,9 @@ private:
     bool fontLoaded;
 
     sf::RenderTexture menuBgTex;
+    sf::RenderTexture menuBlurTempTex;
+    sf::Shader menuBlurShader;
+    bool blurShaderReady;
     bool menuBgDirty;
 
     bool soundEnabled;
@@ -181,6 +184,7 @@ private:
     void detectProjectRoot();
     void initDefaultWindowSize();
     void createOrRecreateWindow();
+    void initMenuBlurShader();
     void initThemes();
     void loadFontWithFallback();
     void loadSoundsSafely();
@@ -214,6 +218,7 @@ private:
 
     void render();
     void renderMenuBoardBackground(sf::RenderTarget& target);
+    void renderMainMenu();
     void renderInGame();
     void renderBoard();
     void renderSidePanel();

@@ -43,6 +43,7 @@ UI::UI(Game& gameRef)
       statusMessage(gameRef.getCurrentTurnString()),
       statusIsWarning(false),
       fontLoaded(false),
+      blurShaderReady(false),
       menuBgDirty(true),
       soundEnabled(true),
       soundThemeIndex(0),
@@ -125,7 +126,41 @@ void UI::createOrRecreateWindow() {
     float h = static_cast<float>(actualSize.y);
     recalculateLayout(w, h);
     window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
+    initMenuBlurShader();
     menuBgDirty = true;
+}
+
+void UI::initMenuBlurShader() {
+    blurShaderReady = false;
+    if (!sf::Shader::isAvailable()) {
+        return;
+    }
+
+    const char* gaussianFragSrc =
+        "uniform sampler2D texture;\n"
+        "uniform vec2 direction;\n"
+        "uniform float radius;\n"
+        "\n"
+        "void main() {\n"
+        "    vec2 uv = gl_TexCoord[0].xy;\n"
+        "    vec2 stepVec = direction * radius;\n"
+        "    vec4 sum = texture2D(texture, uv) * 0.137023;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 1.0, vec2(0.001), vec2(0.999))) * 0.129618;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 1.0, vec2(0.001), vec2(0.999))) * 0.129618;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 2.0, vec2(0.001), vec2(0.999))) * 0.109719;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 2.0, vec2(0.001), vec2(0.999))) * 0.109719;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 3.0, vec2(0.001), vec2(0.999))) * 0.083109;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 3.0, vec2(0.001), vec2(0.999))) * 0.083109;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 4.0, vec2(0.001), vec2(0.999))) * 0.056332;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 4.0, vec2(0.001), vec2(0.999))) * 0.056332;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 5.0, vec2(0.001), vec2(0.999))) * 0.034167;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 5.0, vec2(0.001), vec2(0.999))) * 0.034167;\n"
+        "    sum += texture2D(texture, clamp(uv + stepVec * 6.0, vec2(0.001), vec2(0.999))) * 0.018544;\n"
+        "    sum += texture2D(texture, clamp(uv - stepVec * 6.0, vec2(0.001), vec2(0.999))) * 0.018544;\n"
+        "    gl_FragColor = gl_Color * sum;\n"
+        "}\n";
+
+    blurShaderReady = menuBlurShader.loadFromMemory(gaussianFragSrc, sf::Shader::Fragment);
 }
 
 void UI::initThemes() {
@@ -991,7 +1026,9 @@ bool UI::worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) cons
 void UI::render() {
     updateLiveMouseHover();
     window.clear(themes[currentThemeIndex].boardFill);
-    if (currentScreen == ScreenState::IN_GAME) {
+    if (currentScreen == ScreenState::MAIN_MENU) {
+        renderMainMenu();
+    } else {
         renderInGame();
     }
     window.display();
@@ -1092,6 +1129,138 @@ void UI::renderMenuBoardBackground(sf::RenderTarget& target) {
         if (sx >= -stoneR && sx <= viewWidth + stoneR && sy >= -stoneR && sy <= viewHeight + stoneR) {
             drawStoneToTarget(target, sx, sy, stoneR, st.color, 255);
         }
+    }
+}
+
+void UI::renderMainMenu() {
+    float cardW = std::clamp(viewWidth * 0.56f, 480.f, 1100.f);
+    float cardH = std::clamp(viewHeight * 0.84f, 500.f, 1050.f);
+    float cardX = std::round((viewWidth - cardW) * 0.5f);
+    float cardY = std::round((viewHeight - cardH) * 0.5f);
+    float sidePad = std::round(cardW * 0.05f);
+
+    unsigned int texW = static_cast<unsigned int>(std::max(1.f, std::round(viewWidth)));
+    unsigned int texH = static_cast<unsigned int>(std::max(1.f, std::round(viewHeight)));
+
+    bool texReady = (menuBgTex.getSize().x == texW && menuBgTex.getSize().y == texH);
+    if (!texReady) {
+        texReady = menuBgTex.create(texW, texH);
+        if (texReady) {
+            menuBgTex.setSmooth(true);
+        }
+        if (blurShaderReady) {
+            if (menuBlurTempTex.create(texW, texH)) {
+                menuBlurTempTex.setSmooth(true);
+            } else {
+                blurShaderReady = false;
+            }
+        }
+        menuBgDirty = true;
+    }
+
+    if (texReady) {
+        if (menuBgDirty) {
+            menuBgTex.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
+            menuBgTex.clear(themes[currentThemeIndex].boardFill);
+            renderMenuBoardBackground(menuBgTex);
+            menuBgTex.display();
+            menuBgDirty = false;
+        }
+
+        sf::Sprite sharpBgSprite(menuBgTex.getTexture());
+        sharpBgSprite.setPosition(0.f, 0.f);
+        window.draw(sharpBgSprite);
+
+        if (blurShaderReady && menuBlurTempTex.getSize() == sf::Vector2u(texW, texH)) {
+            float uiScale = std::clamp(viewHeight / 800.f, 0.85f, 1.80f);
+            float blurRadius = 2.2f * uiScale;
+
+            menuBlurTempTex.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
+            menuBlurTempTex.clear(sf::Color::Transparent);
+            menuBlurShader.setUniform("texture", sf::Shader::CurrentTexture);
+            menuBlurShader.setUniform("direction", sf::Glsl::Vec2(1.0f / static_cast<float>(texW), 0.0f));
+            menuBlurShader.setUniform("radius", blurRadius);
+            menuBlurTempTex.draw(sharpBgSprite, &menuBlurShader);
+            menuBlurTempTex.display();
+
+            int rx = std::clamp(static_cast<int>(cardX), 0, static_cast<int>(texW) - 1);
+            int ry = std::clamp(static_cast<int>(cardY), 0, static_cast<int>(texH) - 1);
+            int rw = std::clamp(static_cast<int>(std::round(cardW)), 1, static_cast<int>(texW) - rx);
+            int rh = std::clamp(static_cast<int>(std::round(cardH)), 1, static_cast<int>(texH) - ry);
+
+            sf::Sprite blurCardSprite(menuBlurTempTex.getTexture(), sf::IntRect(rx, ry, rw, rh));
+            blurCardSprite.setPosition(static_cast<float>(rx), static_cast<float>(ry));
+            menuBlurShader.setUniform("texture", sf::Shader::CurrentTexture);
+            menuBlurShader.setUniform("direction", sf::Glsl::Vec2(0.0f, 1.0f / static_cast<float>(texH)));
+            menuBlurShader.setUniform("radius", blurRadius);
+            window.draw(blurCardSprite, &menuBlurShader);
+
+            sf::RectangleShape glassTint(sf::Vector2f(cardW, cardH));
+            glassTint.setPosition(cardX, cardY);
+            glassTint.setFillColor(sf::Color(43, 30, 15, 165));
+            window.draw(glassTint);
+        } else {
+            sf::RectangleShape fallbackBackdrop(sf::Vector2f(cardW, cardH));
+            fallbackBackdrop.setPosition(cardX, cardY);
+            fallbackBackdrop.setFillColor(sf::Color(43, 30, 15, 232));
+            window.draw(fallbackBackdrop);
+        }
+    } else {
+        renderMenuBoardBackground(window);
+        sf::RectangleShape fallbackBackdrop(sf::Vector2f(cardW, cardH));
+        fallbackBackdrop.setPosition(cardX, cardY);
+        fallbackBackdrop.setFillColor(sf::Color(43, 30, 15, 232));
+        window.draw(fallbackBackdrop);
+    }
+
+    float stoneDecoR = std::clamp(cardH * 0.034f, 15.f, 34.f);
+    drawStone(cardX + cardW * 0.11f, cardY + cardH * 0.090f, stoneDecoR, StoneColor::BLACK);
+    drawStone(cardX + cardW * 0.89f, cardY + cardH * 0.090f, stoneDecoR, StoneColor::WHITE);
+
+    unsigned int titleSz = static_cast<unsigned int>(std::clamp(cardH * 0.054f, 24.f, 50.f));
+    unsigned int subSz = static_cast<unsigned int>(std::clamp(cardH * 0.025f, 13.f, 24.f));
+
+    drawCenteredText(
+        "GO GAME (CO VAY)",
+        titleSz,
+        {cardX + cardW * 0.15f, cardY + cardH * 0.040f, cardW * 0.70f, cardH * 0.075f},
+        WoodPalette::GoldAccent,
+        true);
+
+    drawCenteredText(
+        "Chinese Rules  |  Komi 7.5  |  F11 Fullscreen",
+        subSz,
+        {cardX, cardY + cardH * 0.122f, cardW, cardH * 0.040f},
+        WoodPalette::MenuOptText,
+        false);
+
+    if (fontLoaded) {
+        unsigned int labelSz = static_cast<unsigned int>(std::clamp(cardH * 0.027f, 14.f, 26.f));
+        auto drawSectionTitle = [&](const std::string& title, float yRatio) {
+            sf::Text t;
+            t.setFont(font);
+            t.setString(title);
+            t.setCharacterSize(labelSz);
+            t.setStyle(sf::Text::Bold);
+            t.setFillColor(WoodPalette::MenuSectionTitle);
+            t.setPosition(std::round(cardX + sidePad), std::round(cardY + cardH * yRatio));
+            window.draw(t);
+        };
+
+        drawSectionTitle("1. Board Size", 0.185f);
+        drawSectionTitle("2. Game Mode", 0.340f);
+        drawSectionTitle("3. AI Difficulty (for Player vs AI)", 0.495f);
+        drawSectionTitle("4. Appearance & Audio", 0.650f);
+    }
+
+    if (statusIsWarning) {
+        unsigned int warnSz = static_cast<unsigned int>(std::clamp(cardH * 0.023f, 13.f, 22.f));
+        drawCenteredText(
+            statusMessage,
+            warnSz,
+            {cardX + 20.f, cardY + cardH * 0.94f, cardW - 40.f, cardH * 0.055f},
+            sf::Color(255, 158, 120),
+            false);
     }
 }
 
