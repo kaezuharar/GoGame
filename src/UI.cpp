@@ -10,7 +10,7 @@
 
 UI::UI(Game& gameRef)
     : game(gameRef),
-      currentScreen(ScreenState::IN_GAME),
+      currentScreen(ScreenState::MAIN_MENU),
       isFullscreen(false),
       windowedWidth(1160),
       windowedHeight(800),
@@ -22,6 +22,9 @@ UI::UI(Game& gameRef)
       boardOriginY(80.f),
       cellSize(34.f),
       statusBoxBounds(0.f, 0.f, 0.f, 0.f),
+      selectedBoardSize(9),
+      selectedMode(GameMode::TWO_PLAYER),
+      selectedDifficulty(AIDifficulty::MEDIUM),
       currentThemeIndex(0),
       mouseWorldPos(-1000.f, -1000.f),
       hoverRow(-1),
@@ -521,8 +524,58 @@ void UI::recalculateLayout(float newWidth, float newHeight) {
 
     menuBgDirty = true;
 
+    buildMenuButtons();
     buildGameButtons();
     buildVictoryBannerButtons();
+}
+
+void UI::buildMenuButtons() {
+    menuButtons.clear();
+
+    float cardW = std::clamp(viewWidth * 0.56f, 480.f, 1100.f);
+    float cardH = std::clamp(viewHeight * 0.84f, 500.f, 1050.f);
+    float cardX = std::round((viewWidth - cardW) * 0.5f);
+    float cardY = std::round((viewHeight - cardH) * 0.5f);
+
+    float sidePad = std::round(cardW * 0.05f);
+    float innerW = cardW - 2.f * sidePad;
+    float startX = cardX + sidePad;
+
+    float btnH = std::clamp(cardH * 0.070f, 36.f, 72.f);
+    float gap = std::clamp(cardH * 0.020f, 12.f, 22.f);
+
+    float col3W = std::floor((innerW - 2.f * gap) / 3.f);
+    float col2W = std::floor((innerW - gap) / 2.f);
+
+    float ySize = std::round(cardY + cardH * 0.23f);
+    menuButtons.push_back({"SIZE_9", "9 x 9", {startX, ySize, col3W, btnH}, selectedBoardSize == 9, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"SIZE_13", "13 x 13", {startX + col3W + gap, ySize, col3W, btnH}, selectedBoardSize == 13, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"SIZE_19", "19 x 19", {startX + 2.f * (col3W + gap), ySize, col3W, btnH}, selectedBoardSize == 19, true, ButtonKind::MENU_OPTION});
+
+    float yMode = std::round(cardY + cardH * 0.385f);
+    menuButtons.push_back({"MODE_PVP", "2 Players", {startX, yMode, col2W, btnH}, selectedMode == GameMode::TWO_PLAYER, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"MODE_PVAI", "Player vs AI", {startX + col2W + gap, yMode, col2W, btnH}, selectedMode == GameMode::PLAYER_VS_AI, true, ButtonKind::MENU_OPTION});
+
+    float yDiff = std::round(cardY + cardH * 0.54f);
+    bool aiActive = (selectedMode == GameMode::PLAYER_VS_AI);
+    menuButtons.push_back({"DIFF_EASY", "Easy", {startX, yDiff, col3W, btnH}, aiActive && selectedDifficulty == AIDifficulty::EASY, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"DIFF_MED", "Medium", {startX + col3W + gap, yDiff, col3W, btnH}, aiActive && selectedDifficulty == AIDifficulty::MEDIUM, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"DIFF_HARD", "Hard", {startX + 2.f * (col3W + gap), yDiff, col3W, btnH}, aiActive && selectedDifficulty == AIDifficulty::HARD, true, ButtonKind::MENU_OPTION});
+
+    float yCustom = std::round(cardY + cardH * 0.695f);
+    float smallH = std::clamp(cardH * 0.065f, 34.f, 66.f);
+    std::string soundLbl = std::string("Sound: ") + (soundEnabled ? "ON" : "OFF");
+    menuButtons.push_back({"CYCLE_THEME", "Board: " + themes[currentThemeIndex].name, {startX, yCustom, col2W, smallH}, false, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"TOGGLE_SOUND", soundLbl, {startX + col2W + gap, yCustom, col2W, smallH}, soundEnabled, true, ButtonKind::MENU_OPTION});
+
+    float yAction = std::round(cardY + cardH * 0.84f);
+    float actionH = std::clamp(cardH * 0.085f, 42.f, 82.f);
+    float startBtnW = std::floor(innerW * 0.42f);
+    float restW = std::floor((innerW - startBtnW - 2.f * gap) * 0.5f);
+
+    menuButtons.push_back({"START_GAME", "Start Game", {startX, yAction, startBtnW, actionH}, false, true, ButtonKind::MENU_START});
+    menuButtons.push_back({"LOAD_GAME", "Load Game", {startX + startBtnW + gap, yAction, restW, actionH}, false, true, ButtonKind::MENU_SECONDARY});
+    menuButtons.push_back({"EXIT_GAME", "Exit", {startX + startBtnW + gap + restW + gap, yAction, restW, actionH}, false, true, ButtonKind::MENU_SECONDARY});
 }
 
 void UI::buildGameButtons() {
@@ -554,12 +607,12 @@ void UI::buildGameButtons() {
     gameButtons.push_back({"RESET", "Reset", {x0 + colW + gapX, r2Y, colW, btnH}, false, true, ButtonKind::GAME_CONTROL});
 
     float r3Y = startY + 2.f * (btnH + gapY);
-    gameButtons.push_back({"SAVE", "Save", {x0, r3Y, colW, btnH}, false, false, ButtonKind::GAME_CONTROL});
-    gameButtons.push_back({"LOAD", "Load", {x0 + colW + gapX, r3Y, colW, btnH}, false, false, ButtonKind::GAME_CONTROL});
+    gameButtons.push_back({"SAVE", "Save", {x0, r3Y, colW, btnH}, false, canAct, ButtonKind::GAME_CONTROL});
+    gameButtons.push_back({"LOAD", "Load", {x0 + colW + gapX, r3Y, colW, btnH}, false, canAct, ButtonKind::GAME_CONTROL});
 
     float r4Y = startY + 3.f * (btnH + gapY);
     gameButtons.push_back({"THEME", "Theme", {x0, r4Y, colW, btnH}, false, true, ButtonKind::GAME_CONTROL});
-    gameButtons.push_back({"MENU", "Menu", {x0 + colW + gapX, r4Y, colW, btnH}, false, false, ButtonKind::GAME_CONTROL});
+    gameButtons.push_back({"MENU", "Menu", {x0 + colW + gapX, r4Y, colW, btnH}, false, true, ButtonKind::GAME_CONTROL});
 
     float r5Y = startY + 4.f * (btnH + gapY);
     std::string sndText = soundEnabled ? ("SFX: " + getSoundThemeName()) : "SFX: OFF";
@@ -585,7 +638,7 @@ void UI::buildVictoryBannerButtons() {
 
     bannerButtons.push_back({"BANNER_INSPECT", "Inspect Board", {bannerX + pad, btnY, btnW, btnH}, false, true, ButtonKind::GAME_CONTROL});
     bannerButtons.push_back({"BANNER_RESET", "Play Again", {bannerX + pad + btnW + gap, btnY, btnW, btnH}, false, true, ButtonKind::MENU_START});
-    bannerButtons.push_back({"BANNER_MENU", "Main Menu", {bannerX + pad + 2.f * (btnW + gap), btnY, btnW, btnH}, false, false, ButtonKind::GAME_CONTROL});
+    bannerButtons.push_back({"BANNER_MENU", "Main Menu", {bannerX + pad + 2.f * (btnW + gap), btnY, btnW, btnH}, false, true, ButtonKind::GAME_CONTROL});
 }
 
 void UI::run() {
@@ -605,7 +658,100 @@ void UI::run() {
 
         processEvents();
 
-        waitingForAI = false;
+        if (currentScreen == ScreenState::IN_GAME && game.isAITurn()) {
+            if (!waitingForAI) {
+                waitingForAI = true;
+                aiDelayClock.restart();
+                buildGameButtons();
+            } else if (aiDelayClock.getElapsedTime().asMilliseconds() >= 130) {
+                const Board& boardRef = game.getBoard();
+                int n = boardRef.getSize();
+                StoneColor mover = game.getCurrentTurn();
+                StoneColor opponent = (mover == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
+                int prevMoveCount = game.getMoveCount();
+
+                std::vector<StoneColor> prevStones(n * n, StoneColor::EMPTY);
+                for (int rr = 0; rr < n; ++rr) {
+                    for (int cc = 0; cc < n; ++cc) {
+                        prevStones[rr * n + cc] = boardRef.getStone(rr, cc);
+                    }
+                }
+
+                UITrackSnapshot beforeUI = captureUISnapshot();
+                bool aiActed = game.makeAIMove();
+                waitingForAI = false;
+
+                if (aiActed) {
+                    uiUndoStack.push_back(std::move(beforeUI));
+                    uiRedoStack.clear();
+
+                    const Board& afterBoard = game.getBoard();
+                    if (game.getMoveCount() > prevMoveCount) {
+                        int placedR = -1;
+                        int placedC = -1;
+                        int capturedNow = 0;
+                        for (int rr = 0; rr < n; ++rr) {
+                            for (int cc = 0; cc < n; ++cc) {
+                                StoneColor afterSt = afterBoard.getStone(rr, cc);
+                                if (prevStones[rr * n + cc] == StoneColor::EMPTY && afterSt == mover) {
+                                    placedR = rr;
+                                    placedC = cc;
+                                } else if (prevStones[rr * n + cc] == opponent && afterSt == StoneColor::EMPTY) {
+                                    captureEffects.push_back({rr, cc, 0.f});
+                                    ++capturedNow;
+                                }
+                            }
+                        }
+
+                        if (mover == StoneColor::BLACK) {
+                            uiBlackCaptures += capturedNow;
+                        } else {
+                            uiWhiteCaptures += capturedNow;
+                        }
+
+                        uiLastMoveRow = placedR;
+                        uiLastMoveCol = placedC;
+                        uiConsecutivePasses = 0;
+                        lastPlaceAnimTimer = 0.f;
+                        invalidateHoverCache();
+
+                        std::string aiLabel = (mover == StoneColor::BLACK) ? "AI (Black) " : "AI (White) ";
+                        std::string moveEntry = "#" + std::to_string(game.getMoveCount()) + " " + aiLabel +
+                                                ((placedR >= 0 && placedC >= 0) ? formatBoardCoord(placedR, placedC) : "");
+                        if (capturedNow > 0) {
+                            moveEntry += " (+" + std::to_string(capturedNow) + ")";
+                        }
+                        uiMoveHistory.push_back(moveEntry);
+
+                        if (capturedNow > 0) {
+                            setStatusMessage("AI captured " + std::to_string(capturedNow) +
+                                             " stone(s)! " + game.getCurrentTurnString(), false);
+                            playEventSound(GameEventType::STONE_CAPTURED);
+                        } else {
+                            setStatusMessage(game.getCurrentTurnString(), false);
+                            playEventSound(GameEventType::STONE_PLACED);
+                        }
+                    } else {
+                        ++uiConsecutivePasses;
+                        uiLastMoveRow = -1;
+                        uiLastMoveCol = -1;
+                        invalidateHoverCache();
+                        uiMoveHistory.push_back("Pass (AI)");
+                        playEventSound(GameEventType::PASSED);
+
+                        if (game.isAwaitingScoreConfirmation()) {
+                            setStatusMessage("Both players passed (2/2). Click stones to mark Dead/Alive, then click Confirm.", false);
+                        } else {
+                            setStatusMessage("AI passed (" + std::to_string(uiConsecutivePasses) +
+                                             "/2). " + game.getCurrentTurnString(), false);
+                        }
+                    }
+                }
+                buildGameButtons();
+            }
+        } else {
+            waitingForAI = false;
+        }
 
         bool nowOver = (currentScreen == ScreenState::IN_GAME) && game.isGameOver();
         if (nowOver && !wasGameOver) {
@@ -675,7 +821,7 @@ void UI::handleKeyPressed(sf::Keyboard::Key key) {
             if (game.isGameOver() && showVictoryBanner) {
                 showVictoryBanner = false;
             } else {
-                window.close();
+                handleInGameClick("MENU");
             }
             return;
         }
@@ -725,40 +871,29 @@ void UI::handleMouseMoved(int pixelX, int pixelY) {
     }
 }
 
-void UI::handleUnimplementedButton(const std::string& btnId) {
-    if (btnId == "MODE_PVAI" || btnId == "DIFF_EASY" ||
-        btnId == "DIFF_MED" || btnId == "DIFF_HARD" ||
-        btnId == "LOAD_GAME" || btnId == "SAVE" || btnId == "LOAD" ||
-        btnId == "MENU" || btnId == "BANNER_MENU") {
-        setStatusMessage("Feature not implemented yet", true);
-    }
-}
-
 void UI::handleMousePressed(int pixelX, int pixelY) {
     mouseWorldPos = window.mapPixelToCoords(sf::Vector2i(pixelX, pixelY));
 
-    if (currentScreen != ScreenState::IN_GAME) {
+    if (currentScreen == ScreenState::MAIN_MENU) {
+        for (const auto& btn : menuButtons) {
+            if (btn.enabled && btn.bounds.contains(mouseWorldPos)) {
+                handleMenuClick(btn.id);
+                return;
+            }
+        }
         return;
     }
 
     if (game.isGameOver() && showVictoryBanner) {
         for (const auto& bBtn : bannerButtons) {
-            if (bBtn.bounds.contains(mouseWorldPos)) {
-                if (bBtn.enabled) {
-                    handleBannerClick(bBtn.id);
-                } else {
-                    handleUnimplementedButton(bBtn.id);
-                }
+            if (bBtn.enabled && bBtn.bounds.contains(mouseWorldPos)) {
+                handleBannerClick(bBtn.id);
                 return;
             }
         }
         for (const auto& btn : gameButtons) {
-            if (btn.bounds.contains(mouseWorldPos)) {
-                if (btn.enabled) {
-                    handleInGameClick(btn.id);
-                } else {
-                    handleUnimplementedButton(btn.id);
-                }
+            if (btn.enabled && btn.bounds.contains(mouseWorldPos)) {
+                handleInGameClick(btn.id);
                 return;
             }
         }
@@ -766,12 +901,8 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
     }
 
     for (const auto& btn : gameButtons) {
-        if (btn.bounds.contains(mouseWorldPos)) {
-            if (btn.enabled) {
-                handleInGameClick(btn.id);
-            } else {
-                handleUnimplementedButton(btn.id);
-            }
+        if (btn.enabled && btn.bounds.contains(mouseWorldPos)) {
+            handleInGameClick(btn.id);
             return;
         }
     }
@@ -802,7 +933,7 @@ void UI::handleMousePressed(int pixelX, int pixelY) {
         return;
     }
 
-    if (!waitingForAI && game.getPhase() == GamePhase::PLAYING) {
+    if (!waitingForAI && !game.isAITurn() && game.getPhase() == GamePhase::PLAYING) {
         int r = -1;
         int c = -1;
         if (worldPosToBoardCoord(mouseWorldPos.x, mouseWorldPos.y, r, c)) {
@@ -888,6 +1019,74 @@ void UI::handleBannerClick(const std::string& btnId) {
     }
 }
 
+void UI::handleMenuClick(const std::string& btnId) {
+    if (btnId == "SIZE_9") {
+        selectedBoardSize = 9;
+        statusIsWarning = false;
+    } else if (btnId == "SIZE_13") {
+        selectedBoardSize = 13;
+        statusIsWarning = false;
+    } else if (btnId == "SIZE_19") {
+        selectedBoardSize = 19;
+        statusIsWarning = false;
+    } else if (btnId == "MODE_PVP") {
+        selectedMode = GameMode::TWO_PLAYER;
+        statusIsWarning = false;
+    } else if (btnId == "MODE_PVAI") {
+        selectedMode = GameMode::PLAYER_VS_AI;
+        statusIsWarning = false;
+    } else if (btnId == "DIFF_EASY") {
+        selectedMode = GameMode::PLAYER_VS_AI;
+        selectedDifficulty = AIDifficulty::EASY;
+        statusIsWarning = false;
+    } else if (btnId == "DIFF_MED") {
+        selectedMode = GameMode::PLAYER_VS_AI;
+        selectedDifficulty = AIDifficulty::MEDIUM;
+        statusIsWarning = false;
+    } else if (btnId == "DIFF_HARD") {
+        selectedMode = GameMode::PLAYER_VS_AI;
+        selectedDifficulty = AIDifficulty::HARD;
+        statusIsWarning = false;
+    } else if (btnId == "CYCLE_THEME") {
+        currentThemeIndex = (currentThemeIndex + 1) % static_cast<int>(themes.size());
+        menuBgDirty = true;
+        statusIsWarning = false;
+    } else if (btnId == "TOGGLE_SOUND") {
+        soundEnabled = !soundEnabled;
+        statusIsWarning = false;
+    } else if (btnId == "START_GAME") {
+        game = Game(selectedBoardSize, selectedMode, Board::DEFAULT_KOMI);
+        game.setAIDifficulty(selectedDifficulty);
+        resetUITracking();
+        setStatusMessage(game.getCurrentTurnString(), false);
+        wasGameOver = false;
+        showVictoryBanner = false;
+        currentScreen = ScreenState::IN_GAME;
+        recalculateLayout(viewWidth, viewHeight);
+        return;
+    } else if (btnId == "LOAD_GAME") {
+        if (game.loadFromFile(saveFilePath.string())) {
+            selectedBoardSize = game.getBoard().getSize();
+            selectedMode = game.getGameMode();
+            selectedDifficulty = game.getAIDifficulty();
+            resetUITracking();
+            wasGameOver = game.isGameOver();
+            showVictoryBanner = game.isGameOver();
+            setStatusMessage("Loaded saved game. " + game.getCurrentTurnString(), false);
+            currentScreen = ScreenState::IN_GAME;
+            recalculateLayout(viewWidth, viewHeight);
+        } else {
+            setStatusMessage("Could not load save file: saves/savegame.txt", true);
+        }
+        return;
+    } else if (btnId == "EXIT_GAME") {
+        window.close();
+        return;
+    }
+
+    buildMenuButtons();
+}
+
 void UI::handleInGameClick(const std::string& btnId) {
     if (btnId == "PASS") {
         if (game.isAwaitingScoreConfirmation()) {
@@ -961,9 +1160,25 @@ void UI::handleInGameClick(const std::string& btnId) {
         resetUITracking();
         setStatusMessage("Board reset. " + game.getCurrentTurnString(), false);
     } else if (btnId == "SAVE") {
-        setStatusMessage("Feature not implemented yet", true);
+        if (game.saveToFile(saveFilePath.string())) {
+            setStatusMessage("Game saved to saves/savegame.txt", false);
+        } else {
+            setStatusMessage("Failed to save game.", true);
+        }
     } else if (btnId == "LOAD") {
-        setStatusMessage("Feature not implemented yet", true);
+        waitingForAI = false;
+        if (game.loadFromFile(saveFilePath.string())) {
+            selectedBoardSize = game.getBoard().getSize();
+            selectedMode = game.getGameMode();
+            selectedDifficulty = game.getAIDifficulty();
+            resetUITracking();
+            showVictoryBanner = game.isGameOver();
+            wasGameOver = game.isGameOver();
+            recalculateLayout(viewWidth, viewHeight);
+            setStatusMessage("Game loaded. " + game.getCurrentTurnString(), false);
+        } else {
+            setStatusMessage("Could not load save file: saves/savegame.txt", true);
+        }
     } else if (btnId == "THEME") {
         currentThemeIndex = (currentThemeIndex + 1) % static_cast<int>(themes.size());
         menuBgDirty = true;
@@ -988,7 +1203,12 @@ void UI::handleInGameClick(const std::string& btnId) {
         soundEnabled = true;
         setStatusMessage("Sound volume: " + std::to_string(static_cast<int>(masterVolume)) + "%", false);
     } else if (btnId == "MENU") {
-        setStatusMessage("Feature not implemented yet", true);
+        waitingForAI = false;
+        showVictoryBanner = false;
+        statusIsWarning = false;
+        currentScreen = ScreenState::MAIN_MENU;
+        buildMenuButtons();
+        return;
     }
 
     buildGameButtons();
@@ -1253,6 +1473,10 @@ void UI::renderMainMenu() {
         drawSectionTitle("4. Appearance & Audio", 0.650f);
     }
 
+    for (const auto& btn : menuButtons) {
+        drawButton(btn);
+    }
+
     if (statusIsWarning) {
         unsigned int warnSz = static_cast<unsigned int>(std::clamp(cardH * 0.023f, 13.f, 22.f));
         drawCenteredText(
@@ -1360,7 +1584,7 @@ void UI::renderBoard() {
         window.draw(pulse);
     }
 
-    if (phase == GamePhase::PLAYING && board.isValidPosition(hoverRow, hoverCol)) {
+    if (phase == GamePhase::PLAYING && !waitingForAI && !game.isAITurn() && board.isValidPosition(hoverRow, hoverCol)) {
         if (board.isEmpty(hoverRow, hoverCol)) {
             float hx = boardOriginX + static_cast<float>(hoverCol) * cellSize;
             float hy = boardOriginY + static_cast<float>(hoverRow) * cellSize;
@@ -1492,6 +1716,12 @@ void UI::renderSidePanel() {
     float cardGap = std::round(10.f * uiScale);
 
     std::string modeLabel = (game.getGameMode() == GameMode::TWO_PLAYER) ? "2 Players" : "vs AI";
+    if (game.getGameMode() == GameMode::PLAYER_VS_AI) {
+        AIDifficulty diff = game.getAIDifficulty();
+        if (diff == AIDifficulty::EASY) modeLabel += " (Easy)";
+        else if (diff == AIDifficulty::MEDIUM) modeLabel += " (Medium)";
+        else modeLabel += " (Hard)";
+    }
     std::string subHeader = std::to_string(game.getBoard().getSize()) + "x" +
                             std::to_string(game.getBoard().getSize()) + "  |  " + modeLabel;
 
@@ -1529,6 +1759,8 @@ void UI::renderSidePanel() {
         Board::ScoreResult liveSc = game.calculateCurrentScore();
         displayStoneColor = (liveSc.winner == StoneColor::EMPTY) ? game.getCurrentTurn() : liveSc.winner;
         turnTitle = "Phase: SCORING";
+    } else if (waitingForAI || game.isAITurn()) {
+        turnTitle = "AI (White) thinking...";
     } else {
         turnTitle = (game.getCurrentTurn() == StoneColor::BLACK) ? "Turn: BLACK" : "Turn: WHITE";
     }
