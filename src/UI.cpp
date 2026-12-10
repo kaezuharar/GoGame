@@ -43,6 +43,7 @@ UI::UI(Game& gameRef)
       statusMessage(gameRef.getCurrentTurnString()),
       statusIsWarning(false),
       fontLoaded(false),
+      menuBgDirty(true),
       soundEnabled(true),
       soundThemeIndex(0),
       masterVolume(80.f)
@@ -124,6 +125,7 @@ void UI::createOrRecreateWindow() {
     float h = static_cast<float>(actualSize.y);
     recalculateLayout(w, h);
     window.setView(sf::View(sf::FloatRect(0.f, 0.f, viewWidth, viewHeight)));
+    menuBgDirty = true;
 }
 
 void UI::initThemes() {
@@ -481,6 +483,8 @@ void UI::recalculateLayout(float newWidth, float newHeight) {
     float gridSpan = static_cast<float>(n - 1) * cellSize;
     boardOriginX = std::round((availW - gridSpan) * 0.5f);
     boardOriginY = std::round((availH - gridSpan) * 0.5f);
+
+    menuBgDirty = true;
 
     buildGameButtons();
     buildVictoryBannerButtons();
@@ -927,6 +931,7 @@ void UI::handleInGameClick(const std::string& btnId) {
         setStatusMessage("Feature not implemented yet", true);
     } else if (btnId == "THEME") {
         currentThemeIndex = (currentThemeIndex + 1) % static_cast<int>(themes.size());
+        menuBgDirty = true;
         setStatusMessage("Board theme changed to: " + themes[currentThemeIndex].name, false);
     } else if (btnId == "SOUND_TOGGLE") {
         if (soundEnabled && soundThemeIndex == 0) {
@@ -990,6 +995,104 @@ void UI::render() {
         renderInGame();
     }
     window.display();
+}
+
+void UI::renderMenuBoardBackground(sf::RenderTarget& target) {
+    const BoardTheme& theme = themes[currentThemeIndex];
+
+    sf::RectangleShape woodBg(sf::Vector2f(viewWidth, viewHeight));
+    woodBg.setPosition(0.f, 0.f);
+    woodBg.setFillColor(theme.boardFill);
+    target.draw(woodBg);
+
+    float menuCellSize = std::floor(std::clamp(viewHeight / 14.f, 38.f, 96.f));
+    float centerX = std::round(viewWidth * 0.5f);
+    float centerY = std::round(viewHeight * 0.5f);
+
+    int halfCols = static_cast<int>(std::ceil((viewWidth * 0.5f) / menuCellSize)) + 1;
+    int halfRows = static_cast<int>(std::ceil((viewHeight * 0.5f) / menuCellSize)) + 1;
+
+    float lineThick = (menuCellSize >= 24.f) ? 2.0f : 1.0f;
+    float halfThick = (lineThick >= 2.0f) ? (lineThick * 0.5f) : 0.f;
+
+    for (int dc = -halfCols; dc <= halfCols; ++dc) {
+        float x = std::round(centerX + static_cast<float>(dc) * menuCellSize);
+        if (x < -lineThick || x > viewWidth + lineThick) continue;
+
+        sf::RectangleShape vLine(sf::Vector2f(lineThick, viewHeight));
+        vLine.setOrigin(halfThick, 0.f);
+        vLine.setPosition(x, 0.f);
+        vLine.setFillColor(sf::Color::Black);
+        target.draw(vLine);
+    }
+
+    for (int dr = -halfRows; dr <= halfRows; ++dr) {
+        float y = std::round(centerY + static_cast<float>(dr) * menuCellSize);
+        if (y < -lineThick || y > viewHeight + lineThick) continue;
+
+        sf::RectangleShape hLine(sf::Vector2f(viewWidth, lineThick));
+        hLine.setOrigin(0.f, halfThick);
+        hLine.setPosition(0.f, y);
+        hLine.setFillColor(sf::Color::Black);
+        target.draw(hLine);
+    }
+
+    float hoshiR = std::max(2.8f, std::round(menuCellSize * 0.115f));
+    for (int dr = -halfRows; dr <= halfRows; ++dr) {
+        if (dr % 6 != 0) continue;
+        for (int dc = -halfCols; dc <= halfCols; ++dc) {
+            if (dc % 6 != 0) continue;
+            float sx = std::round(centerX + static_cast<float>(dc) * menuCellSize);
+            float sy = std::round(centerY + static_cast<float>(dr) * menuCellSize);
+            if (sx >= 0.f && sx <= viewWidth && sy >= 0.f && sy <= viewHeight) {
+                sf::CircleShape star(hoshiR, 20);
+                star.setOrigin(hoshiR, hoshiR);
+                star.setPosition(sx, sy);
+                star.setFillColor(sf::Color::Black);
+                target.draw(star);
+            }
+        }
+    }
+
+    struct DecoStone {
+        int dc;
+        int dr;
+        StoneColor color;
+    };
+    int edgeC = std::max(5, halfCols - 2);
+    int edgeR = std::max(4, halfRows - 2);
+
+    const DecoStone decoStones[] = {
+        {-edgeC, -edgeR, StoneColor::BLACK},
+        {-edgeC + 1, -edgeR + 2, StoneColor::BLACK},
+        {-edgeC + 2, -edgeR, StoneColor::WHITE},
+        {-edgeC + 3, -edgeR + 1, StoneColor::WHITE},
+        {-edgeC + 1, -edgeR, StoneColor::BLACK},
+        {-edgeC, edgeR - 1, StoneColor::WHITE},
+        {-edgeC + 1, edgeR, StoneColor::WHITE},
+        {-edgeC + 2, edgeR - 1, StoneColor::BLACK},
+        {-edgeC + 1, edgeR - 2, StoneColor::BLACK},
+        {-edgeC + 2, edgeR - 3, StoneColor::BLACK},
+        {edgeC, -edgeR + 1, StoneColor::WHITE},
+        {edgeC - 1, -edgeR, StoneColor::WHITE},
+        {edgeC - 2, -edgeR + 1, StoneColor::BLACK},
+        {edgeC - 1, -edgeR + 2, StoneColor::WHITE},
+        {edgeC - 2, -edgeR + 3, StoneColor::BLACK},
+        {edgeC, edgeR, StoneColor::BLACK},
+        {edgeC - 1, edgeR - 1, StoneColor::BLACK},
+        {edgeC - 2, edgeR, StoneColor::WHITE},
+        {edgeC - 3, edgeR - 1, StoneColor::WHITE},
+        {edgeC - 1, edgeR - 3, StoneColor::BLACK}
+    };
+
+    float stoneR = menuCellSize * 0.455f;
+    for (const auto& st : decoStones) {
+        float sx = std::round(centerX + static_cast<float>(st.dc) * menuCellSize);
+        float sy = std::round(centerY + static_cast<float>(st.dr) * menuCellSize);
+        if (sx >= -stoneR && sx <= viewWidth + stoneR && sy >= -stoneR && sy <= viewHeight + stoneR) {
+            drawStoneToTarget(target, sx, sy, stoneR, st.color, 255);
+        }
+    }
 }
 
 void UI::renderInGame() {

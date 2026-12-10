@@ -155,6 +155,9 @@ private:
     sf::Font font;
     bool fontLoaded;
 
+    sf::RenderTexture menuBgTex;
+    bool menuBgDirty;
+
     bool soundEnabled;
     int soundThemeIndex;
     float masterVolume;
@@ -210,6 +213,7 @@ private:
     bool worldPosToBoardCoord(float wx, float wy, int& outRow, int& outCol) const;
 
     void render();
+    void renderMenuBoardBackground(sf::RenderTarget& target);
     void renderInGame();
     void renderBoard();
     void renderSidePanel();
