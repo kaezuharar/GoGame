@@ -119,11 +119,14 @@ bool Game::undo()
         return false;
     }
 
-    redoStack.push_back(captureSnapshot());
+    do
+    {
+        redoStack.push_back(captureSnapshot());
 
-    GameSnapshot previous = std::move(undoStack.back());
-    undoStack.pop_back();
-    restoreSnapshot(previous);
+        GameSnapshot previous = std::move(undoStack.back());
+        undoStack.pop_back();
+        restoreSnapshot(previous);
+    } while(isAITurn() && canUndo());
 
     return true;
 }
@@ -135,11 +138,14 @@ bool Game::redo()
         return false;
     }
 
-    undoStack.push_back(captureSnapshot());
+    do
+    {
+        undoStack.push_back(captureSnapshot());
 
-    GameSnapshot next = std::move(redoStack.back());
-    redoStack.pop_back();
-    restoreSnapshot(next);
+        GameSnapshot next = std::move(redoStack.back());
+        redoStack.pop_back();
+        restoreSnapshot(next);
+    } while (isAITurn() && canRedo());
 
     return true;
 }
@@ -282,6 +288,14 @@ StoneColor Game::getCurrentTurn() const
 
 std::string Game::getCurrentTurnString() const
 {
+    if (mode == GameMode::PLAYER_VS_AI)
+    {
+        if (currentTurn == aiColor)
+        {
+            return (currentTurn == StoneColor::BLACK) ? "Black's Turn (AI)" : "White's Turn (AI)";
+        }
+        return (currentTurn == StoneColor::BLACK) ? "Black's Turn (Player)" : "White's Turn (Player)";
+    }
     return (currentTurn == StoneColor::BLACK) ? "Black's Turn (Player 1)" : "White's Turn (Player 2)";
 }
 
@@ -348,9 +362,10 @@ bool Game::saveToFile(const std::string &filePath) const
     std::vector<std::string> sortedHistory(rawHistory.begin(), rawHistory.end());
     std::sort(sortedHistory.begin(), sortedHistory.end());
 
-    out << "GO_SAVE_V1\n";
+    out << "GO_SAVE_V2\n";
     out << "SIZE " << size << "\n";
     out << "MODE " << static_cast<int>(mode) << "\n";
+    out << "AI_DIFFICULTY " << static_cast<int>(ai.getDifficulty()) << "\n";
     out << "PHASE " << static_cast<int>(phase) << "\n";
     out << "TURN " << static_cast<int>(currentTurn) << "\n";
     out << "MOVE_COUNT " << moveCount << "\n";
@@ -377,10 +392,12 @@ bool Game::loadFromFile(const std::string &filePath)
     }
 
     std::string header;
-    if (!(in >> header) || header != "GO_SAVE_V1")
+    if (!(in >> header) || (header != "GO_SAVE_V1" && header != "GO_SAVE_V2"))
     {
         return false;
     }
+
+    const bool isV2 = (header == "GO_SAVE_V2");
 
     auto readTagged = [&](const std::string &expectedTag, auto &outValue) -> bool
     {
@@ -390,6 +407,7 @@ bool Game::loadFromFile(const std::string &filePath)
 
     int tempSize = 0;
     int modeInt = -1;
+    int difficultyInt = static_cast<int>(AIDifficulty::EASY);
     int phaseInt = -1;
     int turnInt = -1;
     int tempMoveCount = -1;
@@ -401,6 +419,7 @@ bool Game::loadFromFile(const std::string &filePath)
 
     if (!readTagged("SIZE", tempSize) ||
         !readTagged("MODE", modeInt) ||
+        (isV2 && !readTagged("AI_DIFFICULTY", difficultyInt)) ||
         !readTagged("PHASE", phaseInt) ||
         !readTagged("TURN", turnInt) ||
         !readTagged("MOVE_COUNT", tempMoveCount) ||
@@ -415,6 +434,8 @@ bool Game::loadFromFile(const std::string &filePath)
 
     if ((modeInt != static_cast<int>(GameMode::TWO_PLAYER) &&
          modeInt != static_cast<int>(GameMode::PLAYER_VS_AI)) ||
+        (difficultyInt < static_cast<int>(AIDifficulty::EASY) ||
+         difficultyInt > static_cast<int>(AIDifficulty::HARD)) ||
         (phaseInt < static_cast<int>(GamePhase::PLAYING) ||
          phaseInt > static_cast<int>(GamePhase::GAME_OVER)) ||
         (turnInt != static_cast<int>(StoneColor::BLACK) &&
@@ -487,6 +508,7 @@ bool Game::loadFromFile(const std::string &filePath)
     // chi cap nhat Game khi toan bo du lieu hop le
     board = std::move(tempBoard);
     mode = static_cast<GameMode>(modeInt);
+    ai.setDifficulty(static_cast<AIDifficulty>(difficultyInt));
     phase = tempPhase;
     currentTurn = static_cast<StoneColor>(turnInt);
     moveCount = tempMoveCount;
