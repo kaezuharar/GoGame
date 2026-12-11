@@ -8,3 +8,7 @@ main.exe
 *.dSYM/
 .DS_Store
 Thumbs.db
+saves/*.txt
+tempCodeRunnerFile.*
+include/tempCodeRunnerFile.*
+src/tempCodeRunnerFile.*
