@@ -418,7 +418,7 @@ Board::Position AI::chooseMove(const Board &board,
     case AIDifficulty::MEDIUM:
         return chooseMediumMove(board, aiColor, opponentPassed, komi);
     case AIDifficulty::HARD:
-        return chooseMediumMove(board, aiColor, opponentPassed, komi);
+        return chooseHardMove(board, aiColor, opponentPassed, komi);
     }
 
     return chooseEasyMove(board, aiColor, opponentPassed, komi);
@@ -474,6 +474,164 @@ Board::Position AI::chooseMediumMove(const Board &board,
                                      bool opponentPassed,
                                      double komi) const
 {
+    if (opponentPassed)
+    {
+        const Board::ScoreResult score = board.calculateChineseScore(komi);
+        const double aiTotal = (aiColor == StoneColor::BLACK) ? score.blackTotal : score.whiteTotal;
+        const double oppTotal = (aiColor == StoneColor::BLACK) ? score.whiteTotal : score.blackTotal;
+        if (aiTotal > oppTotal)
+        {
+            return {-1, -1};
+        }
+    }
+
+    const int maxCandidates = 10;
+    const std::vector<Board::Position> candidates = generateCandidates(board, aiColor, maxCandidates);
+    if (candidates.empty())
+    {
+        return {-1, -1};
+    }
+
+    double bestScore = -std::numeric_limits<double>::infinity();
+    std::vector<ScoredMove> evaluated;
+    evaluated.reserve(candidates.size());
+
+    for (const Board::Position &move : candidates)
+    {
+        Board nextBoard = board;
+        if (!nextBoard.placeStone(move.row, move.col, aiColor))
+        {
+            continue;
+        }
+
+        const double score = minimax(nextBoard, 1, false, aiColor, komi, maxCandidates);
+        evaluated.push_back({move, score});
+        if (score > bestScore)
+        {
+            bestScore = score;
+        }
+    }
+
+    if (evaluated.empty())
+    {
+        return {-1, -1};
+    }
+
+    if (opponentPassed)
+    {
+        const double currentEval = evaluateBoard(board, aiColor, komi);
+        if (bestScore <= currentEval + 0.5)
+        {
+            return {-1, -1};
+        }
+    }
+
+    std::vector<Board::Position> topMoves;
+    for (const ScoredMove &item : evaluated)
+    {
+        if (item.score >= bestScore - 0.35)
+        {
+            topMoves.push_back(item.pos);
+        }
+    }
+
+    static std::mt19937 rng(std::random_device{}());
+    std::uniform_int_distribution<std::size_t> dist(0, topMoves.size() - 1);
+    return topMoves[dist(rng)];
+}
+
+double AI::minimaxAlphaBeta(const Board &board,
+                            int depth,
+                            double alpha,
+                            double beta,
+                            bool isMaximizing,
+                            StoneColor aiColor,
+                            double komi,
+                            int maxCandidates,
+                            std::chrono::steady_clock::time_point deadline,
+                            bool &timedOut) const
+{
+    if (std::chrono::steady_clock::now() >= deadline)
+    {
+        timedOut = true;
+        return evaluateBoard(board, aiColor, komi);
+    }
+
+    if (depth <= 0)
+    {
+        return evaluateBoard(board, aiColor, komi);
+    }
+
+    const StoneColor currentColor = isMaximizing ? aiColor : oppositeColor(aiColor);
+    const std::vector<Board::Position> candidates = generateCandidates(board, currentColor, maxCandidates);
+
+    if (candidates.empty())
+    {
+        return evaluateBoard(board, aiColor, komi);
+    }
+
+    if (isMaximizing)
+    {
+        double bestScore = -std::numeric_limits<double>::infinity();
+        for (const Board::Position &move : candidates)
+        {
+            Board nextBoard = board;
+            if (!nextBoard.placeStone(move.row, move.col, currentColor))
+            {
+                continue;
+            }
+            const double score = minimaxAlphaBeta(nextBoard, depth - 1, alpha, beta, false,
+                                                  aiColor, komi, maxCandidates, deadline, timedOut);
+            if (score > bestScore)
+            {
+                bestScore = score;
+            }
+
+            if (bestScore > alpha)
+            {
+                alpha = bestScore;
+            }
+
+            if (timedOut || beta <= alpha)
+            {
+                break;
+            }
+        }
+        return bestScore;
+    }
+
+    double bestScore = std::numeric_limits<double>::infinity();
+    for (const Board::Position &move : candidates)
+    {
+        Board nextBoard = board;
+        if (!nextBoard.placeStone(move.row, move.col, currentColor))
+        {
+            continue;
+        }
+        const double score = minimaxAlphaBeta(nextBoard, depth - 1, alpha, beta, true,
+                                              aiColor, komi, maxCandidates, deadline, timedOut);
+
+        if (score < bestScore)
+        {
+            bestScore = score;
+        }
+        if (bestScore < beta)
+        {
+            beta = bestScore;
+        }
+        if (timedOut || beta <= alpha)
+        {
+            break;
+        }
+    }
+    return bestScore;
+}
+
+Board::Position AI::chooseHardMove(const Board &board,
+                                   StoneColor aiColor,
+                                   bool opponentPassed,
+                                   double komi) const
+{
     if(opponentPassed)
     {
         const Board::ScoreResult score = board.calculateChineseScore(komi);
@@ -485,16 +643,22 @@ Board::Position AI::chooseMediumMove(const Board &board,
         }
     }
 
-    const int maxCandidates = 8;
+    const int maxCandidates = 10;
     const std::vector<Board::Position> candidates = generateCandidates(board, aiColor, maxCandidates);
     if(candidates.empty())
     {
         return {-1, -1};
     }
-    
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+    bool timedOut = false;
+    bool hasEvaluated = false;
+
+    Board::Position bestMove = candidates[0];
+
     double bestScore = -std::numeric_limits<double>::infinity();
-    std::vector<ScoredMove> evaluated;
-    evaluated.reserve(candidates.size());
+    double alpha = -std::numeric_limits<double>::infinity();
+    const double beta = std::numeric_limits<double>::infinity();
 
     for(const Board::Position &move : candidates)
     {
@@ -504,17 +668,27 @@ Board::Position AI::chooseMediumMove(const Board &board,
             continue;
         }
 
-        const double score = minimax(nextBoard, 1, false, aiColor, komi, maxCandidates);
-        evaluated.push_back({move, score});
-        if(score > bestScore)
-        {
-            bestScore = score;
-        }
-    }
+        const double score = minimaxAlphaBeta(nextBoard, 3, alpha, beta, false,
+                                              aiColor, komi, maxCandidates, deadline, timedOut);
 
-    if(evaluated.empty())
-    {
-        return {-1, -1};
+        if (!timedOut || !hasEvaluated)
+        {
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestMove = move;
+            }
+            if (bestScore > alpha)
+            {
+                alpha = bestScore;
+            }
+            hasEvaluated = true;
+        }
+
+        if (timedOut)
+        {
+            break;
+        }
     }
 
     if(opponentPassed)
@@ -526,16 +700,5 @@ Board::Position AI::chooseMediumMove(const Board &board,
         }
     }
 
-    std::vector<Board::Position> topMoves;
-    for(const ScoredMove &item : evaluated)
-    {
-        if (item.score >= bestScore - 0.35)
-        {
-            topMoves.push_back(item.pos);
-        }
-    }
-
-    static std::mt19937 rng(std::random_device{}());
-    std::uniform_int_distribution<std::size_t> dist(0, topMoves.size() - 1);
-    return topMoves[dist(rng)];
+    return bestMove;
 }

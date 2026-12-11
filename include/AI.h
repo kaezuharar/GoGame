@@ -2,6 +2,7 @@
 #define AI_H
 
 #include "Board.h"
+#include <chrono>
 #include <vector>
 
 enum class AIDifficulty
@@ -43,14 +44,31 @@ private:
                    double komi,
                    int maxCandidates) const;
 
+    double minimaxAlphaBeta(const Board &board,
+                            int depth,
+                            double alpha,
+                            double beta,
+                            bool isMaximizing,
+                            StoneColor aiColor,
+                            double komi,
+                            int maxCandidates,
+                            std::chrono::steady_clock::time_point deadline,
+                            bool &timedOut) const;
+
     Board::Position chooseEasyMove(const Board &board,
                                    StoneColor aiColor,
                                    bool opponentPassed,
                                    double komi) const;
+
     Board::Position chooseMediumMove(const Board &board,
                                      StoneColor aiColor,
                                      bool opponentPassed,
                                      double komi) const;
+
+    Board::Position chooseHardMove(const Board &board,
+                                   StoneColor aiColor,
+                                   bool opponentPassed,
+                                   double komi) const;
 };
 
 #endif
