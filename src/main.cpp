@@ -1,5 +1,5 @@
-#include "../include/Game.h"
-#include "../include/UI.h"
+#include "Game.h"
+#include "UI.h"
 
 int main()
 {
