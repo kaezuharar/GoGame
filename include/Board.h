@@ -43,8 +43,6 @@ public:
 
     int getSize() const;
 
-    // EMPTY: chi kiem tra toa do.
-    // BLACK/WHITE: kiem tra them o trong va Ko.
     bool isValidPosition(int row, int col,
                          StoneColor color = StoneColor::EMPTY) const;
 

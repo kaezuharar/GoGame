@@ -114,9 +114,6 @@ bool Board::placeStone(int row, int col, StoneColor color)
                               ? StoneColor::WHITE
                               : StoneColor::BLACK;
 
-    std::vector<Position> capturedStones;
-
-    // tim va bat cac nhom doi phuong het khi
     for (int direction = 0; direction < 4; ++direction)
     {
         int r = row + dr[direction];
@@ -137,12 +134,10 @@ bool Board::placeStone(int row, int col, StoneColor color)
                 Position captured = enemyGroup[i];
 
                 grid[captured.row][captured.col] = StoneColor::EMPTY;
-                capturedStones.push_back(captured);
             }
         }
     }
 
-    // bat quan doi phuong truoc, sau do moi kiem tra tu sat.
     std::vector<Position> ownGroup;
     int ownLiberties = getGroupAndLiberties(row, col, ownGroup);
     if (ownLiberties == 0)
@@ -187,7 +182,7 @@ int Board::getGroupAndLiberties(int row, int col,
     int libertyCount = 0;
 
     pending.push({row, col});
-    visited[idx(row, col)] = true;
+    visited[idx(row, col)] = 1;
 
     while (!pending.empty())
     {
@@ -210,13 +205,13 @@ int Board::getGroupAndLiberties(int row, int col,
             {
                 if (!countedLiberties[idx(r, c)])
                 {
-                    countedLiberties[idx(r, c)] = true;
+                    countedLiberties[idx(r, c)] = 1;
                     ++libertyCount;
                 }
             }
             else if (grid[r][c] == groupColor && !visited[idx(r, c)])
             {
-                visited[idx(r, c)] = true;
+                visited[idx(r, c)] = 1;
                 pending.push({r, c});
             }
         }

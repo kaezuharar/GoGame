@@ -10,6 +10,7 @@ Game::Game(int boardSize, GameMode gameMode, double komiValue)
     : board(boardSize),
       currentTurn(StoneColor::BLACK),
       mode(gameMode),
+      phase(GamePhase::PLAYING),
       moveCount(0),
       consecutivePasses(0),
       komi(komiValue)
@@ -110,6 +111,16 @@ bool Game::canUndo() const
 bool Game::canRedo() const
 {
     return phase != GamePhase::GAME_OVER && !redoStack.empty();
+}
+
+std::size_t Game::getUndoStackSize() const
+{ 
+    return undoStack.size(); 
+}
+
+std::size_t Game::getRedoStackSize() const 
+{ 
+    return redoStack.size(); 
 }
 
 bool Game::undo()
@@ -312,6 +323,11 @@ Board &Game::getBoard()
 int Game::getMoveCount() const
 {
     return moveCount;
+}
+
+int Game::getConsecutivePasses() const
+{
+    return consecutivePasses;
 }
 
 void Game::setGameMode(GameMode newMode)
