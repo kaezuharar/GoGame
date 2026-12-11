@@ -1070,6 +1070,7 @@ void UI::handleMenuClick(const std::string& btnId) {
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
             resetUITracking();
+            uiConsecutivePasses = game.getConsecutivePasses();
             wasGameOver = game.isGameOver();
             showVictoryBanner = game.isGameOver();
             setStatusMessage("Loaded saved game. " + game.getCurrentTurnString(), false);
@@ -1122,13 +1123,18 @@ void UI::handleInGameClick(const std::string& btnId) {
         }
     } else if (btnId == "UNDO") {
         waitingForAI = false;
-        UITrackSnapshot currentUI = captureUISnapshot();
+        std::size_t prevUndoSize = game.getUndoStackSize();
         if (game.undo()) {
-            uiRedoStack.push_back(std::move(currentUI));
-            if (!uiUndoStack.empty()) {
-                restoreUISnapshot(uiUndoStack.back());
-                uiUndoStack.pop_back();
+            std::size_t newUndoSize = game.getUndoStackSize();
+            std::size_t steps = (prevUndoSize > newUndoSize) ? (prevUndoSize - newUndoSize) : 1;
+            for (std::size_t i = 0; i < steps; ++i) {
+                uiRedoStack.push_back(captureUISnapshot());
+                if (!uiUndoStack.empty()) {
+                    restoreUISnapshot(uiUndoStack.back());
+                    uiUndoStack.pop_back();
+                }
             }
+            uiConsecutivePasses = game.getConsecutivePasses();
             captureEffects.clear();
             setStatusMessage("Undid last action. " + game.getCurrentTurnString(), false);
         }
@@ -1136,13 +1142,18 @@ void UI::handleInGameClick(const std::string& btnId) {
         wasGameOver = game.isGameOver();
     } else if (btnId == "REDO") {
         waitingForAI = false;
-        UITrackSnapshot currentUI = captureUISnapshot();
+        std::size_t prevRedoSize = game.getRedoStackSize();
         if (game.redo()) {
-            uiUndoStack.push_back(std::move(currentUI));
-            if (!uiRedoStack.empty()) {
-                restoreUISnapshot(uiRedoStack.back());
-                uiRedoStack.pop_back();
+            std::size_t newRedoSize = game.getRedoStackSize();
+            std::size_t steps = (prevRedoSize > newRedoSize) ? (prevRedoSize - newRedoSize) : 1;
+            for (std::size_t i = 0; i < steps; ++i) {
+                uiUndoStack.push_back(captureUISnapshot());
+                if (!uiRedoStack.empty()) {
+                    restoreUISnapshot(uiRedoStack.back());
+                    uiRedoStack.pop_back();
+                }
             }
+            uiConsecutivePasses = game.getConsecutivePasses();
             playEventSound(GameEventType::STONE_PLACED);
             if (game.isAwaitingScoreConfirmation()) {
                 setStatusMessage("Both players passed (2/2). Click stones to mark Dead/Alive, then click Confirm.", false);
@@ -1172,6 +1183,7 @@ void UI::handleInGameClick(const std::string& btnId) {
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
             resetUITracking();
+            uiConsecutivePasses = game.getConsecutivePasses();
             showVictoryBanner = game.isGameOver();
             wasGameOver = game.isGameOver();
             recalculateLayout(viewWidth, viewHeight);
