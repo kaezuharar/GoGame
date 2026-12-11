@@ -4,6 +4,7 @@
 #include "Board.h"
 #include "AI.h"
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,9 @@ public:
 
     bool canUndo() const;
     bool canRedo() const;
+    std::size_t getUndoStackSize() const;
+    std::size_t getRedoStackSize() const;
+    int getConsecutivePasses() const;
     bool undo();
     bool redo();
 
