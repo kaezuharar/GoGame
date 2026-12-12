@@ -14,7 +14,7 @@ A C++17 Go (Weiqi / Baduk / Cờ Vây) game with an SFML 2 graphical interface, 
 The game implements Chinese Rules Go on three standard board sizes (**9×9**, **13×13**, and **19×19**) with a responsive wooden graphical interface and two game modes:
 
 - **2 Players (PvP):** Two players alternate turns on the same device.
-- **Player vs AI (PvAI):** Player (Black) competes against an AI (White) across **Easy**, **Medium**, and **Hard** difficulty levels.
+- **Player vs AI (PvAI):** Player can choose **Black** (first) or **White** (second) against an AI across **Easy**, **Medium**, and **Hard** difficulty levels.
 
 ## Features
 
@@ -24,7 +24,7 @@ The game implements Chinese Rules Go on three standard board sizes (**9×9**, **
   - Two consecutive passes transition the match into the **Scoring Phase** (`SCORING`).
   - Interactive **Dead / Alive Stone Marking** by clicking stone groups, with live territory overlay and score calculation (`live stones + territory + 7.5 Komi`).
   - Option to **Resume** play from scoring or **Confirm** the final result to display the Victory Banner.
-- **Match Controls:** New game setup, board reset, multi-step **Undo / Redo** (automatically paired across AI turns), and **Save / Load** (`saves/savegame.txt` with `GO_SAVE_V2` state & SuperKo history validation).
+- **Match Controls:** New game setup (size, mode, stone color, AI difficulty), board reset, multi-step **Undo / Redo** (automatically paired across AI turns), and **Save / Load** (`saves/savegame.txt` with `GO_SAVE_V3` state, AI settings & SuperKo history validation).
 - **Visual Themes & Responsive Window:**
   - Three wooden board themes (*Classic Kaya*, *Warm Hinoki*, *Aged Walnut*) with flat modern stones and last-move / capture animations.
   - Frosted-glass Main Menu powered by an embedded 2-pass Separable Gaussian Blur GLSL shader (with automatic non-shader fallback).

@@ -1830,12 +1830,14 @@ void UI::renderSidePanel() {
     float curY = std::round(14.f * uiScale);
     float cardGap = std::round(10.f * uiScale);
 
-    std::string modeLabel = (game.getGameMode() == GameMode::TWO_PLAYER) ? "2 Players" : "vs AI";
+    std::string modeLabel = "2 Players";
     if (game.getGameMode() == GameMode::PLAYER_VS_AI) {
+        std::string playerColStr = (game.getAIColor() == StoneColor::BLACK) ? "White" : "Black";
         AIDifficulty diff = game.getAIDifficulty();
-        if (diff == AIDifficulty::EASY) modeLabel += " (Easy)";
-        else if (diff == AIDifficulty::MEDIUM) modeLabel += " (Medium)";
-        else modeLabel += " (Hard)";
+        std::string diffStr = (diff == AIDifficulty::EASY)
+                                  ? "Easy"
+                                  : ((diff == AIDifficulty::MEDIUM) ? "Medium" : "Hard");
+        modeLabel = "vs AI (" + playerColStr + ", " + diffStr + ")";
     }
     std::string subHeader = std::to_string(game.getBoard().getSize()) + "x" +
                             std::to_string(game.getBoard().getSize()) + "  |  " + modeLabel;
@@ -1875,7 +1877,9 @@ void UI::renderSidePanel() {
         displayStoneColor = (liveSc.winner == StoneColor::EMPTY) ? game.getCurrentTurn() : liveSc.winner;
         turnTitle = "Phase: SCORING";
     } else if (waitingForAI || game.isAITurn()) {
-        turnTitle = "AI (White) thinking...";
+        turnTitle = (game.getAIColor() == StoneColor::BLACK)
+                        ? "AI (Black) thinking..."
+                        : "AI (White) thinking...";
     } else {
         turnTitle = (game.getCurrentTurn() == StoneColor::BLACK) ? "Turn: BLACK" : "Turn: WHITE";
     }
