@@ -390,10 +390,11 @@ bool Game::saveToFile(const std::string &filePath) const
     std::vector<std::string> sortedHistory(rawHistory.begin(), rawHistory.end());
     std::sort(sortedHistory.begin(), sortedHistory.end());
 
-    out << "GO_SAVE_V2\n";
+    out << "GO_SAVE_V3\n";
     out << "SIZE " << size << "\n";
     out << "MODE " << static_cast<int>(mode) << "\n";
     out << "AI_DIFFICULTY " << static_cast<int>(ai.getDifficulty()) << "\n";
+    out << "AI_COLOR " << static_cast<int>(aiColor) << "\n";
     out << "PHASE " << static_cast<int>(phase) << "\n";
     out << "TURN " << static_cast<int>(currentTurn) << "\n";
     out << "MOVE_COUNT " << moveCount << "\n";
@@ -420,12 +421,14 @@ bool Game::loadFromFile(const std::string &filePath)
     }
 
     std::string header;
-    if (!(in >> header) || (header != "GO_SAVE_V1" && header != "GO_SAVE_V2"))
+    if (!(in >> header) ||
+        (header != "GO_SAVE_V1" && header != "GO_SAVE_V2" && header != "GO_SAVE_V3"))
     {
         return false;
     }
 
-    const bool isV2 = (header == "GO_SAVE_V2");
+    const bool hasAIDifficulty = (header == "GO_SAVE_V2" || header == "GO_SAVE_V3");
+    const bool hasAIColor = (header == "GO_SAVE_V3");
 
     auto readTagged = [&](const std::string &expectedTag, auto &outValue) -> bool
     {
@@ -436,6 +439,7 @@ bool Game::loadFromFile(const std::string &filePath)
     int tempSize = 0;
     int modeInt = -1;
     int difficultyInt = static_cast<int>(AIDifficulty::EASY);
+    int aiColorInt = static_cast<int>(StoneColor::WHITE);
     int phaseInt = -1;
     int turnInt = -1;
     int tempMoveCount = -1;
@@ -447,7 +451,8 @@ bool Game::loadFromFile(const std::string &filePath)
 
     if (!readTagged("SIZE", tempSize) ||
         !readTagged("MODE", modeInt) ||
-        (isV2 && !readTagged("AI_DIFFICULTY", difficultyInt)) ||
+        (hasAIDifficulty && !readTagged("AI_DIFFICULTY", difficultyInt)) ||
+        (hasAIColor && !readTagged("AI_COLOR", aiColorInt)) ||
         !readTagged("PHASE", phaseInt) ||
         !readTagged("TURN", turnInt) ||
         !readTagged("MOVE_COUNT", tempMoveCount) ||
@@ -464,6 +469,8 @@ bool Game::loadFromFile(const std::string &filePath)
          modeInt != static_cast<int>(GameMode::PLAYER_VS_AI)) ||
         (difficultyInt < static_cast<int>(AIDifficulty::EASY) ||
          difficultyInt > static_cast<int>(AIDifficulty::HARD)) ||
+        (aiColorInt != static_cast<int>(StoneColor::BLACK) &&
+         aiColorInt != static_cast<int>(StoneColor::WHITE)) ||
         (phaseInt < static_cast<int>(GamePhase::PLAYING) ||
          phaseInt > static_cast<int>(GamePhase::GAME_OVER)) ||
         (turnInt != static_cast<int>(StoneColor::BLACK) &&
@@ -537,6 +544,7 @@ bool Game::loadFromFile(const std::string &filePath)
     board = std::move(tempBoard);
     mode = static_cast<GameMode>(modeInt);
     ai.setDifficulty(static_cast<AIDifficulty>(difficultyInt));
+    aiColor = static_cast<StoneColor>(aiColorInt);
     phase = tempPhase;
     currentTurn = static_cast<StoneColor>(turnInt);
     moveCount = tempMoveCount;
