@@ -119,6 +119,7 @@ private:
     int selectedBoardSize;
     GameMode selectedMode;
     AIDifficulty selectedDifficulty;
+    StoneColor selectedPlayerColor;
 
     std::vector<BoardTheme> themes;
     int currentThemeIndex;
