@@ -157,6 +157,7 @@ private:
 
     std::filesystem::path projectRoot;
     std::filesystem::path saveFilePath;
+    std::filesystem::path uiSaveMetaPath;
 
     sf::Font font;
     bool fontLoaded;
@@ -199,6 +200,8 @@ private:
     UITrackSnapshot captureUISnapshot() const;
     void restoreUISnapshot(const UITrackSnapshot& snap);
     void resetUITracking();
+    void saveUIMetadata() const;
+    void loadUIMetadata();
     void invalidateHoverCache();
     void setStatusMessage(const std::string& msg, bool isWarning = false);
     bool isStarPoint(int boardSize, int row, int col) const;
