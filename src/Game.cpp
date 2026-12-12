@@ -105,7 +105,19 @@ bool Game::passTurn()
 
 bool Game::canUndo() const
 {
-    return phase != GamePhase::GAME_OVER && !undoStack.empty();
+    if (phase == GamePhase::GAME_OVER || undoStack.empty())
+    {
+        return false;
+    }
+
+    if (mode == GameMode::PLAYER_VS_AI &&
+        aiColor == StoneColor::BLACK &&
+        undoStack.size() <= 1)
+    {
+        return false;
+    }
+
+    return true;
 }
 
 bool Game::canRedo() const
@@ -546,6 +558,19 @@ void Game::setAIDifficulty(AIDifficulty newDifficulty)
 AIDifficulty Game::getAIDifficulty() const
 {
     return ai.getDifficulty();
+}
+
+void Game::setAIColor(StoneColor newAIColor)
+{
+    if (newAIColor == StoneColor::BLACK || newAIColor == StoneColor::WHITE)
+    {
+        aiColor = newAIColor;
+    }
+}
+
+StoneColor Game::getAIColor() const
+{
+    return aiColor;
 }
 
 bool Game::isAITurn() const
