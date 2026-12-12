@@ -74,6 +74,8 @@ public:
 
     void setAIDifficulty(AIDifficulty newDifficulty);
     AIDifficulty getAIDifficulty() const;
+    void setAIColor(StoneColor newAIColor);
+    StoneColor getAIColor() const;
     bool isAITurn() const;
     bool makeAIMove();
 

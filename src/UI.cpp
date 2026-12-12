@@ -26,6 +26,7 @@ UI::UI(Game& gameRef)
       selectedBoardSize(9),
       selectedMode(GameMode::TWO_PLAYER),
       selectedDifficulty(AIDifficulty::MEDIUM),
+      selectedPlayerColor(StoneColor::BLACK),
       currentThemeIndex(0),
       mouseWorldPos(-1000.f, -1000.f),
       hoverRow(-1),
@@ -639,8 +640,12 @@ void UI::buildMenuButtons() {
     menuButtons.push_back({"SIZE_19", "19 x 19", {startX + 2.f * (col3W + gap), ySize, col3W, btnH}, selectedBoardSize == 19, true, ButtonKind::MENU_OPTION});
 
     float yMode = std::round(cardY + cardH * 0.385f);
-    menuButtons.push_back({"MODE_PVP", "2 Players", {startX, yMode, col2W, btnH}, selectedMode == GameMode::TWO_PLAYER, true, ButtonKind::MENU_OPTION});
-    menuButtons.push_back({"MODE_PVAI", "Player vs AI", {startX + col2W + gap, yMode, col2W, btnH}, selectedMode == GameMode::PLAYER_VS_AI, true, ButtonKind::MENU_OPTION});
+    bool isPvP = (selectedMode == GameMode::TWO_PLAYER);
+    bool isPvAIBlack = (selectedMode == GameMode::PLAYER_VS_AI && selectedPlayerColor == StoneColor::BLACK);
+    bool isPvAIWhite = (selectedMode == GameMode::PLAYER_VS_AI && selectedPlayerColor == StoneColor::WHITE);
+    menuButtons.push_back({"MODE_PVP", "2 Players", {startX, yMode, col3W, btnH}, isPvP, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"MODE_PVAI_BLACK", "vs AI (Black)", {startX + col3W + gap, yMode, col3W, btnH}, isPvAIBlack, true, ButtonKind::MENU_OPTION});
+    menuButtons.push_back({"MODE_PVAI_WHITE", "vs AI (White)", {startX + 2.f * (col3W + gap), yMode, col3W, btnH}, isPvAIWhite, true, ButtonKind::MENU_OPTION});
 
     float yDiff = std::round(cardY + cardH * 0.54f);
     bool aiActive = (selectedMode == GameMode::PLAYER_VS_AI);
@@ -1118,8 +1123,13 @@ void UI::handleMenuClick(const std::string& btnId) {
     } else if (btnId == "MODE_PVP") {
         selectedMode = GameMode::TWO_PLAYER;
         statusIsWarning = false;
-    } else if (btnId == "MODE_PVAI") {
+    } else if (btnId == "MODE_PVAI_BLACK") {
         selectedMode = GameMode::PLAYER_VS_AI;
+        selectedPlayerColor = StoneColor::BLACK;
+        statusIsWarning = false;
+    } else if (btnId == "MODE_PVAI_WHITE") {
+        selectedMode = GameMode::PLAYER_VS_AI;
+        selectedPlayerColor = StoneColor::WHITE;
         statusIsWarning = false;
     } else if (btnId == "DIFF_EASY") {
         selectedMode = GameMode::PLAYER_VS_AI;
@@ -1143,6 +1153,8 @@ void UI::handleMenuClick(const std::string& btnId) {
     } else if (btnId == "START_GAME") {
         game = Game(selectedBoardSize, selectedMode, Board::DEFAULT_KOMI);
         game.setAIDifficulty(selectedDifficulty);
+        StoneColor aiCol = (selectedPlayerColor == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
+        game.setAIColor(aiCol);
         resetUITracking();
         setStatusMessage(game.getCurrentTurnString(), false);
         wasGameOver = false;
@@ -1155,6 +1167,7 @@ void UI::handleMenuClick(const std::string& btnId) {
             selectedBoardSize = game.getBoard().getSize();
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
+            selectedPlayerColor = (game.getAIColor() == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
             resetUITracking();
             loadUIMetadata();
             uiConsecutivePasses = game.getConsecutivePasses();
@@ -1270,6 +1283,7 @@ void UI::handleInGameClick(const std::string& btnId) {
             selectedBoardSize = game.getBoard().getSize();
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
+            selectedPlayerColor = (game.getAIColor() == StoneColor::BLACK) ? StoneColor::WHITE : StoneColor::BLACK;
             resetUITracking();
             loadUIMetadata();
             uiConsecutivePasses = game.getConsecutivePasses();
@@ -1816,12 +1830,14 @@ void UI::renderSidePanel() {
     float curY = std::round(14.f * uiScale);
     float cardGap = std::round(10.f * uiScale);
 
-    std::string modeLabel = (game.getGameMode() == GameMode::TWO_PLAYER) ? "2 Players" : "vs AI";
+    std::string modeLabel = "2 Players";
     if (game.getGameMode() == GameMode::PLAYER_VS_AI) {
+        std::string playerColStr = (game.getAIColor() == StoneColor::BLACK) ? "White" : "Black";
         AIDifficulty diff = game.getAIDifficulty();
-        if (diff == AIDifficulty::EASY) modeLabel += " (Easy)";
-        else if (diff == AIDifficulty::MEDIUM) modeLabel += " (Medium)";
-        else modeLabel += " (Hard)";
+        std::string diffStr = (diff == AIDifficulty::EASY)
+                                  ? "Easy"
+                                  : ((diff == AIDifficulty::MEDIUM) ? "Medium" : "Hard");
+        modeLabel = "vs AI (" + playerColStr + ", " + diffStr + ")";
     }
     std::string subHeader = std::to_string(game.getBoard().getSize()) + "x" +
                             std::to_string(game.getBoard().getSize()) + "  |  " + modeLabel;
@@ -1861,7 +1877,9 @@ void UI::renderSidePanel() {
         displayStoneColor = (liveSc.winner == StoneColor::EMPTY) ? game.getCurrentTurn() : liveSc.winner;
         turnTitle = "Phase: SCORING";
     } else if (waitingForAI || game.isAITurn()) {
-        turnTitle = "AI (White) thinking...";
+        turnTitle = (game.getAIColor() == StoneColor::BLACK)
+                        ? "AI (Black) thinking..."
+                        : "AI (White) thinking...";
     } else {
         turnTitle = (game.getCurrentTurn() == StoneColor::BLACK) ? "Turn: BLACK" : "Turn: WHITE";
     }
