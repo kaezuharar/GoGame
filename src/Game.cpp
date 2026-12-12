@@ -111,8 +111,8 @@ bool Game::canUndo() const
     }
 
     if (mode == GameMode::PLAYER_VS_AI &&
-        aiColor == StoneColor::BLACK &&
-        undoStack.size() <= 1)
+        undoStack.size() == 1 &&
+        undoStack.back().currentTurn == aiColor)
     {
         return false;
     }
@@ -126,13 +126,13 @@ bool Game::canRedo() const
 }
 
 std::size_t Game::getUndoStackSize() const
-{ 
-    return undoStack.size(); 
+{
+    return undoStack.size();
 }
 
-std::size_t Game::getRedoStackSize() const 
-{ 
-    return redoStack.size(); 
+std::size_t Game::getRedoStackSize() const
+{
+    return redoStack.size();
 }
 
 bool Game::undo()
@@ -149,7 +149,7 @@ bool Game::undo()
         GameSnapshot previous = std::move(undoStack.back());
         undoStack.pop_back();
         restoreSnapshot(previous);
-    } while(isAITurn() && canUndo());
+    } while (isAITurn() && canUndo());
 
     return true;
 }
@@ -590,12 +590,12 @@ bool Game::isAITurn() const
 
 bool Game::makeAIMove()
 {
-    if(!isAITurn())
+    if (!isAITurn())
     {
         return false;
     }
     const Board::Position move = ai.chooseMove(board, aiColor, consecutivePasses > 0, komi);
-    
+
     if (move.row < 0 || move.col < 0)
     {
         return passTurn();
