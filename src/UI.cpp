@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <queue>
@@ -108,6 +109,7 @@ void UI::detectProjectRoot() {
 
     std::filesystem::create_directories(projectRoot / "saves", ec);
     saveFilePath = projectRoot / "saves" / "savegame.txt";
+    uiSaveMetaPath = projectRoot / "saves" / "savegame_ui.txt";
 }
 
 void UI::createOrRecreateWindow() {
@@ -329,6 +331,90 @@ void UI::resetUITracking() {
     uiRedoStack.clear();
     captureEffects.clear();
     invalidateHoverCache();
+}
+
+void UI::saveUIMetadata() const {
+    std::error_code ec;
+    if (uiSaveMetaPath.has_parent_path()) {
+        std::filesystem::create_directories(uiSaveMetaPath.parent_path(), ec);
+    }
+
+    std::ofstream out(uiSaveMetaPath, std::ios::trunc);
+    if (!out.is_open()) {
+        return;
+    }
+
+    out << "GO_UI_META_V1\n";
+    out << "MOVE_COUNT " << game.getMoveCount() << "\n";
+    out << "BOARD " << game.getBoard().serialize() << "\n";
+    out << "BLACK_CAPTURES " << uiBlackCaptures << "\n";
+    out << "WHITE_CAPTURES " << uiWhiteCaptures << "\n";
+    out << "LAST_MOVE " << uiLastMoveRow << " " << uiLastMoveCol << "\n";
+    out << "HISTORY_COUNT " << uiMoveHistory.size() << "\n";
+    for (const std::string& item : uiMoveHistory) {
+        out << item << "\n";
+    }
+}
+
+void UI::loadUIMetadata() {
+    std::ifstream in(uiSaveMetaPath);
+    if (!in.is_open()) {
+        return;
+    }
+
+    std::string header;
+    if (!(in >> header) || header != "GO_UI_META_V1") {
+        return;
+    }
+
+    std::string tag;
+    int savedMoveCount = -1;
+    std::string savedBoard;
+    int blackCap = 0;
+    int whiteCap = 0;
+    int lastR = -1;
+    int lastC = -1;
+    std::size_t historyCount = 0;
+
+    if (!(in >> tag >> savedMoveCount) || tag != "MOVE_COUNT") return;
+    if (!(in >> tag >> savedBoard) || tag != "BOARD") return;
+    if (!(in >> tag >> blackCap) || tag != "BLACK_CAPTURES") return;
+    if (!(in >> tag >> whiteCap) || tag != "WHITE_CAPTURES") return;
+    if (!(in >> tag >> lastR >> lastC) || tag != "LAST_MOVE") return;
+    if (!(in >> tag >> historyCount) || tag != "HISTORY_COUNT") return;
+
+    if (savedMoveCount != game.getMoveCount() ||
+        savedBoard != game.getBoard().serialize() ||
+        blackCap < 0 || whiteCap < 0 || historyCount > 10000) {
+        return;
+    }
+
+    std::string dummy;
+    std::getline(in, dummy);
+
+    std::vector<std::string> loadedHistory;
+    loadedHistory.reserve(historyCount);
+    for (std::size_t i = 0; i < historyCount; ++i) {
+        std::string line;
+        if (!std::getline(in, line)) {
+            return;
+        }
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        loadedHistory.push_back(std::move(line));
+    }
+
+    uiBlackCaptures = blackCap;
+    uiWhiteCaptures = whiteCap;
+    if (game.getBoard().isValidPosition(lastR, lastC) && !game.getBoard().isEmpty(lastR, lastC)) {
+        uiLastMoveRow = lastR;
+        uiLastMoveCol = lastC;
+    } else {
+        uiLastMoveRow = -1;
+        uiLastMoveCol = -1;
+    }
+    uiMoveHistory = std::move(loadedHistory);
 }
 
 void UI::invalidateHoverCache() {
@@ -1070,6 +1156,7 @@ void UI::handleMenuClick(const std::string& btnId) {
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
             resetUITracking();
+            loadUIMetadata();
             uiConsecutivePasses = game.getConsecutivePasses();
             wasGameOver = game.isGameOver();
             showVictoryBanner = game.isGameOver();
@@ -1172,6 +1259,7 @@ void UI::handleInGameClick(const std::string& btnId) {
         setStatusMessage("Board reset. " + game.getCurrentTurnString(), false);
     } else if (btnId == "SAVE") {
         if (game.saveToFile(saveFilePath.string())) {
+            saveUIMetadata();
             setStatusMessage("Game saved to saves/savegame.txt", false);
         } else {
             setStatusMessage("Failed to save game.", true);
@@ -1183,6 +1271,7 @@ void UI::handleInGameClick(const std::string& btnId) {
             selectedMode = game.getGameMode();
             selectedDifficulty = game.getAIDifficulty();
             resetUITracking();
+            loadUIMetadata();
             uiConsecutivePasses = game.getConsecutivePasses();
             showVictoryBanner = game.isGameOver();
             wasGameOver = game.isGameOver();
